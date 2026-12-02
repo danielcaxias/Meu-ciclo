@@ -24,6 +24,12 @@
 <div class="stat-card"><span class="muted">Este mês</span><strong id="monthTime">0 h</strong><small>tempo acumulado</small></div>
 <div class="stat-card"><span class="muted">Questões</span><strong id="totalQuestions">0</strong><small>resolvidas</small></div>
 </div>
+<div class="settings-card goal-card">
+ <div class="section-head compact"><h3>Metas de estudo</h3><span class="muted tiny" id="goalWeekLabel">Esta semana</span></div>
+ <div class="goal-line"><div><span>Meta diária de tempo</span><strong id="dailyGoalText">0 / 90 min</strong></div><div class="goal-track"><div id="dailyGoalBar" class="goal-fill"></div></div></div>
+ <div class="goal-line"><div><span>Meta semanal de tempo</span><strong id="weeklyGoalText">0 / 540 min</strong></div><div class="goal-track"><div id="weeklyGoalBar" class="goal-fill"></div></div></div>
+ <div class="goal-line"><div><span>Questões hoje</span><strong id="dailyQuestionsText">0 / 30</strong></div><div class="goal-track"><div id="dailyQuestionsBar" class="goal-fill"></div></div></div>
+</div>
 <div class="section-head compact"><h3>Seu ciclo</h3><button class="text-btn" data-nav="cycle">Editar ciclo →</button></div>
 <div id="homeCycle" class="list-card"></div>
 </section>
@@ -52,6 +58,7 @@
 </div>
 <div class="chart-card"><h3>Tempo por matéria</h3><div id="subjectBars" class="bars"></div></div>
 <div class="chart-card"><h3>Tempo por dia (últimos 14 dias)</h3><div id="dailyBars" class="bars daily-bars"></div></div>
+<div class="chart-card"><h3>Precisão por matéria</h3><div id="subjectAccuracy" class="bars"></div></div>
 <div class="chart-card"><h3>Distribuição do tempo</h3><div id="distribution" class="distribution"></div></div>
 <p class="muted tiny">Os gráficos são calculados exclusivamente a partir dos seus registros.</p>
 </section>
@@ -67,12 +74,20 @@
 <label class="field-label">Senha<input id="authPassword" type="password" autocomplete="current-password" placeholder="Mínimo de 6 caracteres"></label>
 <div class="button-row"><button id="loginBtn" class="primary">Entrar</button><button id="registerBtn" class="secondary">Criar conta</button></div>
 </div>
+<button id="syncNowBtn" class="secondary full hidden" type="button">Sincronizar agora</button>
 <button id="logoutBtn" class="secondary full hidden">Sair da conta</button>
-<p class="muted tiny">Use a mesma conta no site e no APK para acessar seus dados. O backup local continua funcionando.</p>
+<p class="muted tiny">Use a mesma conta Google em seus dispositivos para acessar os dados sincronizados. O backup local continua funcionando.</p>
 </div>
 <div class="settings-card"><h3>Backup dos seus dados</h3><p class="muted">Exporte uma cópia completa em JSON. Guarde o arquivo em outro local para não perder seu histórico.</p><div class="button-row"><button id="exportBtn" class="primary">Exportar backup</button><label class="secondary file-label">Importar backup<input id="importFile" type="file" accept="application/json"></label></div><button id="csvBtn" class="secondary full">Exportar sessões em CSV</button></div>
+<div class="settings-card"><h3>Metas pessoais</h3>
+ <p class="muted">Defina metas realistas. Você pode alterá-las quando quiser.</p>
+ <label class="field-label">Tempo diário (minutos)<input id="goalDailyMinutes" type="number" min="1" max="1440" value="90"></label>
+ <label class="field-label">Tempo semanal (minutos)<input id="goalWeeklyMinutes" type="number" min="1" max="10080" value="540"></label>
+ <label class="field-label">Questões por dia<input id="goalDailyQuestions" type="number" min="1" max="2000" value="30"></label>
+ <button id="saveGoalsBtn" class="primary full">Salvar metas</button>
+</div>
 <div class="settings-card"><h3>Preferências</h3><label class="field-label">Nome do aplicativo<input id="appName" value="Meu Ciclo" maxlength="30"></label><button id="saveNameBtn" class="secondary full">Salvar nome</button></div>
-<div class="settings-card"><h3>Sobre</h3><p class="muted">Seus dados ficam armazenados neste navegador, no próprio dispositivo. Não há conta, servidor ou assinatura.</p><p class="muted tiny">Importante: limpar os dados do navegador pode apagar seus registros. Faça backups regularmente.</p></div>
+<div class="settings-card"><h3>Sobre</h3><p class="muted">Seus registros são armazenados localmente e, quando você entra na sua conta, sincronizados com a nuvem pelo Firebase.</p><p class="muted tiny">Mantenha uma cópia JSON periódica. Não limpe os dados do navegador antes de confirmar que a sincronização terminou e que seus registros estão na nuvem.</p></div>
 </section>
 </main>
 <nav class="bottom-nav">
