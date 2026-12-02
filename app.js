@@ -9,6 +9,7 @@ const firebaseConfig={
  appId:"1:968876969490:web:0c4f4a2d6c7cdfc8dc52cb"
 };
 let firebaseAuth=null, currentUser=null, cloudReady=false, localDataExists=false, cloudWriteQueue=Promise.resolve();
+let activeStorageKey='guest', accountSwitchToken=0, accountSwitching=false;
 let db, state={blocks:[],sessions:[],deletedSessionIds:[],deletedBlockIds:[],blocksOrderUpdatedAt:0,goalsUpdatedAt:0,position:0,activeTimer:null,theme:'dark',appName:'Meu Ciclo',goals:{dailyMinutes:90,weeklyMinutes:540,dailyQuestions:30}};
 let editingBlock=null, editingSession=null, pendingResolve=null, timerInterval=null;
 const defaultBlocks=[
@@ -21,27 +22,32 @@ const defaultBlocks=[
 ];
 function uid(){return crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2)}
 function openDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open(DB_NAME,DB_VERSION);req.onupgradeneeded=()=>{const d=req.result;d.createObjectStore('data',{keyPath:'key'})};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)})}
+function storageKey(key,owner=activeStorageKey){return owner==='guest'?'guest:'+key:'user:'+owner+':'+key}
+function freshState(){return {blocks:defaultBlocks.map(b=>({...b})),sessions:[],deletedSessionIds:[],deletedBlockIds:[],blocksOrderUpdatedAt:0,goalsUpdatedAt:0,position:0,activeTimer:null,theme:'dark',appName:'Meu Ciclo',goals:{dailyMinutes:90,weeklyMinutes:540,dailyQuestions:30}}}
 function dbGet(key){return new Promise((res,rej)=>{const r=db.transaction('data').objectStore('data').get(key);r.onsuccess=()=>res(r.result?.value);r.onerror=()=>rej(r.error)})}
 function dbSet(key,value){return new Promise((res,rej)=>{const tx=db.transaction('data','readwrite');tx.objectStore('data').put({key,value});tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error)})}
 async function save(){
- await Promise.all(Object.entries(state).map(([k,v])=>dbSet(k,v)));
+ if(accountSwitching)return;
+ const owner=activeStorageKey,uidAtStart=currentUser?.uid||null,snapshot=cloudState();
+ await Promise.all(Object.entries(snapshot).map(([k,v])=>dbSet(storageKey(k,owner),v)));
  localDataExists=true;
- if(currentUser&&cloudReady)queueCloudSave().catch(()=>{});
+ if(uidAtStart&&currentUser?.uid===uidAtStart&&activeStorageKey===owner&&cloudReady)queueCloudSave(snapshot,uidAtStart).catch(()=>{});
 }
-async function load(){
+async function loadLocal(owner,allowLegacy=false){
+ activeStorageKey=owner;
+ state=freshState();localDataExists=false;
  for(const k of Object.keys(state)){
-  const v=await dbGet(k);
-  if(v!==undefined){
-   state[k]=v;
-   if(k==='blocks'||k==='sessions')localDataExists=true;
-  }
+  let v=await dbGet(storageKey(k,owner));
+  // Os dados antigos sem prefixo ficam somente no espaço local sem login.
+  if(v===undefined&&allowLegacy&&owner==='guest')v=await dbGet(k);
+  if(v!==undefined){state[k]=v;localDataExists=true;}
  }
  if(!Array.isArray(state.goals))state.goals={dailyMinutes:90,weeklyMinutes:540,dailyQuestions:30};
  state.goals={dailyMinutes:90,weeklyMinutes:540,dailyQuestions:30,...state.goals};
  if(!Array.isArray(state.deletedSessionIds))state.deletedSessionIds=[];
  if(!Array.isArray(state.deletedBlockIds))state.deletedBlockIds=[];
- if(!state.blocks.length&&!(state.deletedBlockIds||[]).length)state.blocks=defaultBlocks;
- state.position=Math.max(0,Math.min(state.position,state.blocks.length-1));
+ if(!state.blocks.length&&!(state.deletedBlockIds||[]).length)state.blocks=defaultBlocks.map(b=>({...b}));
+ state.position=Math.max(0,Math.min(Number(state.position)||0,state.blocks.length-1));
  applyTheme();renderAll();
 }
 function cloudState(){
@@ -85,9 +91,8 @@ function mergeCloudState(remote={},local={}){
  merged.position=Math.max(0,Math.min(Number(merged.position)||0,merged.blocks.length-1));
  return merged;
 }
-async function queueCloudSave(){
- if(!currentUser||!cloudReady||!window.firebase)return;
- const uid=currentUser.uid,snapshot=cloudState();
+async function queueCloudSave(snapshot=cloudState(),uid=currentUser?.uid){
+ if(!uid||!window.firebase)return;
  cloudWriteQueue=cloudWriteQueue.catch(()=>{}).then(()=>firebase.firestore().runTransaction(async tx=>{
   const ref=firebase.firestore().collection('users').doc(uid).collection('data').doc('main');
   const snap=await tx.get(ref),remote=snap.exists?(snap.data()?.state||{}):{};
@@ -101,31 +106,35 @@ async function queueCloudSave(){
   throw e;
  }
 }
-async function syncUserData(user){
- cloudReady=false;
+async function syncUserData(user,token=++accountSwitchToken){
+ cloudReady=false;accountSwitching=true;activeStorageKey=user.uid;
  const status=$('accountStatus');
- if(status)status.textContent="Conectado como "+(user.displayName||user.email||"conta Google")+" — sincronizando...";
+ if(status)status.textContent="Conectado como "+(user.displayName||user.email||"conta Google")+" — carregando dados...";
  try{
+  await loadLocal(user.uid,false);
+  if(token!==accountSwitchToken||currentUser?.uid!==user.uid)return;
   const ref=firebase.firestore().collection('users').doc(user.uid).collection('data').doc('main');
-  const local=cloudState();
+  const local=cloudState(),hasLocal=localDataExists;
   const merged=await firebase.firestore().runTransaction(async tx=>{
    const snap=await tx.get(ref),remote=snap.exists?(snap.data()?.state||{}):{};
-   const result=snap.exists?mergeCloudState(remote,local):mergeCloudState({},local);
+   const result=snap.exists?(hasLocal?mergeCloudState(remote,local):mergeCloudState(remote,remote)):local;
    tx.set(ref,{state:result,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
    return result;
   });
+  if(token!==accountSwitchToken||currentUser?.uid!==user.uid)return;
   state=merged;
   state.goals={dailyMinutes:90,weeklyMinutes:540,dailyQuestions:30,...(state.goals||{})};
-  await Promise.all(Object.entries(state).map(([k,v])=>dbSet(k,v)));
-  localDataExists=true;cloudReady=true;
+  await Promise.all(Object.entries(state).map(([k,v])=>dbSet(storageKey(k,user.uid),v)));
+  localDataExists=true;accountSwitching=false;cloudReady=true;
   applyTheme();renderAll();
   if(status)status.textContent='Conectado como '+(user.displayName||user.email||'conta Google')+' — sincronizado: '+state.sessions.length+' registro(s).';
   toast('Sincronização concluída: '+state.sessions.length+' registro(s) de estudo.');
  }catch(e){
-  cloudReady=false;
+  if(token!==accountSwitchToken||currentUser?.uid!==user.uid)return;
+  accountSwitching=false;cloudReady=false;
   console.error('Erro na sincronização com a nuvem:',e);
   if(status)status.textContent='Conectado como '+(user.displayName||user.email||'conta Google')+' — falha na sincronização: '+(e.code||e.message||'erro desconhecido');
-  toast('Falha na sincronização. Seus dados locais foram preservados; tente novamente com internet.');
+  toast('Falha na sincronização. Os dados locais desta conta foram preservados; tente novamente com internet.');
  }
 }
 
@@ -160,10 +169,16 @@ function setupFirebaseAuth(){
   firebaseAuth=firebase.auth();
   firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(e=>toast(authErrorMessage(e)));
   firebaseAuth.onAuthStateChanged(user=>{
-   currentUser=user;
-   cloudReady=false;
+   const token=++accountSwitchToken;
+   currentUser=user;cloudReady=false;accountSwitching=true;
    renderAccount();
-   if(user)syncUserData(user);
+   if(user)syncUserData(user,token);
+   else{
+    loadLocal('guest',true).then(()=>{
+     if(token!==accountSwitchToken||currentUser)return;
+     accountSwitching=false;renderAccount();
+    }).catch(e=>{accountSwitching=false;console.error('Falha ao carregar dados locais:',e)});
+   }
   });
   firebaseAuth.getRedirectResult().then(result=>{
    if(result&&result.user)toast("Login com Google realizado.");
@@ -289,4 +304,4 @@ window.addEventListener('online',()=>{if(currentUser){toast('Conexão restabelec
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 // O início da sessão permanece salvo como timestamp. Não altere o cronômetro no beforeunload:
 // esse evento não garante a conclusão de gravações assíncronas e pode corromper o estado.
-(async()=>{try{db=await openDB();await load();setupFirebaseAuth();}catch(e){alert('Não foi possível iniciar o armazenamento local. Use um navegador atualizado.')}})();
+(async()=>{try{db=await openDB();await loadLocal('guest',true);setupFirebaseAuth();}catch(e){alert('Não foi possível iniciar o armazenamento local. Use um navegador atualizado.')}})();
