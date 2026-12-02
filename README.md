@@ -20,7 +20,7 @@ npx serve .
 
 ### Opção 2 — publicar gratuitamente para instalar no Android
 
-Publique o conteúdo desta pasta em um serviço de hospedagem estática com HTTPS, por exemplo GitHub Pages, Netlify ou Cloudflare Pages. Não é necessário backend.
+Publique o conteúdo desta pasta em um serviço de hospedagem estática com HTTPS, por exemplo GitHub Pages, Netlify ou Cloudflare Pages. O Firebase é usado para autenticação e sincronização na nuvem.
 
 Depois, no Android:
 1. Abra o endereço publicado no Chrome.
@@ -37,10 +37,14 @@ Depois, no Android:
 - Estatísticas por período, matéria e últimos 14 dias.
 - Backup completo JSON e exportação CSV.
 - IndexedDB local e funcionamento offline após primeira carga.
+- Login Google e sincronização entre dispositivos pelo Firebase/Firestore.
+- Metas diárias e semanais de tempo e questões, com acompanhamento no painel.
+- Precisão de acertos por matéria nas estatísticas.
+- Sincronização manual e tentativa de sincronização ao restabelecer a conexão.
 
 ## Dados e privacidade
 
-Os registros ficam no IndexedDB do navegador/dispositivo. Não existe conta nem sincronização automática entre aparelhos. Exporte backups periodicamente. Limpar os dados do navegador pode apagar os registros.
+Os registros ficam no IndexedDB do navegador/dispositivo e são sincronizados com o Firebase/Firestore quando há uma conta autenticada e conexão. A sincronização também pode ser solicitada manualmente nas configurações e é tentada novamente quando a conexão retorna. Exporte backups JSON periodicamente: a nuvem não substitui uma cópia independente. Limpar os dados do navegador pode apagar a cópia local.
 
 ## Observações
 
