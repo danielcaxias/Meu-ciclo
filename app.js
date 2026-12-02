@@ -67,18 +67,16 @@ function setupFirebaseAuth(){
    try{
     const provider=new firebase.auth.GoogleAuthProvider();
     provider.setCustomParameters({prompt:"select_account"});
-    await firebaseAuth.signInWithPopup(provider);
-    toast("Login com Google realizado.");
-   }catch(e){
-    if(e.code==="auth/popup-blocked"){
-     try{await firebaseAuth.signInWithRedirect(new firebase.auth.GoogleAuthProvider())}
-     catch(redirectError){toast(authErrorMessage(redirectError))}
-    }else if(e.code==="auth/popup-closed-by-user"){
-     toast("A janela de login foi fechada antes da conclusão.");
+    const isMobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    if(isMobile){
+     await firebaseAuth.signInWithRedirect(provider);
     }else{
-     toast(authErrorMessage(e));
+     await firebaseAuth.signInWithPopup(provider);
     }
-   }finally{btn.disabled=false}
+   }catch(e){
+    toast(authErrorMessage(e));
+    btn.disabled=false;
+   }
   };
   firebaseAuth.getRedirectResult().catch(e=>toast(authErrorMessage(e)));
   $('loginBtn').onclick=async()=>{
