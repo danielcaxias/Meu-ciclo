@@ -165,7 +165,7 @@ function renderAccount(){
  }
 }
 function setupFirebaseAuth(){
- if(!window.firebase){$('accountStatus').textContent="Não foi possível carregar o Firebase. Verifique a conexão com a internet.";return}
+ if(!window.firebase){$('accountStatus').textContent="Firebase indisponível — modo local.";accountSwitching=false;loadLocal('guest',true).catch(console.error);return}
  try{
   if(!firebase.apps.length)firebase.initializeApp(firebaseConfig);
   firebaseAuth=firebase.auth();
