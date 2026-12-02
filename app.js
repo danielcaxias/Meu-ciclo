@@ -1,5 +1,6 @@
 const $=id=>document.getElementById(id);
 const DB_NAME='meu-ciclo-db', DB_VERSION=1;
+const RECAPTCHA_ENTERPRISE_SITE_KEY="6Lfsxj0uAAAAAL2H0O3XseUvVwDtnpOM26MPxHCa";
 const firebaseConfig={
  apiKey:"AIzaSyAs6rWRxs9nDbZsh6L9F-xUgSAnGK_sH6w",
  authDomain:"meu-ciclo-efe3b.firebaseapp.com",
@@ -168,6 +169,16 @@ function setupFirebaseAuth(){
  if(!window.firebase){$('accountStatus').textContent="Firebase indisponível — modo local.";accountSwitching=false;loadLocal('guest',true).catch(console.error);return}
  try{
   if(!firebase.apps.length)firebase.initializeApp(firebaseConfig);
+  try{
+   firebase.appCheck().activate(
+    new firebase.appCheck.ReCaptchaEnterpriseProvider(RECAPTCHA_ENTERPRISE_SITE_KEY),
+    true
+   );
+   console.info("Firebase App Check inicializado; renovação automática ativada.");
+  }catch(appCheckError){
+   console.error("Não foi possível inicializar o Firebase App Check:",appCheckError);
+   toast("App Check não iniciou. A autenticação continua disponível; confira a configuração.");
+  }
   firebaseAuth=firebase.auth();
   firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(e=>toast(authErrorMessage(e)));
   firebaseAuth.onAuthStateChanged(user=>{
