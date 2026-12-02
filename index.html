@@ -58,6 +58,17 @@
 
 <section id="view-settings" class="view">
 <div class="section-head"><div><div class="eyebrow">PREFERÊNCIAS E DADOS</div><h2>Configurações</h2></div></div>
+<div class="settings-card" id="accountCard">
+<h3>Conta e sincronização</h3>
+<p class="muted" id="accountStatus">Você ainda não entrou em uma conta.</p>
+<div id="authFields">
+<label class="field-label">E-mail<input id="authEmail" type="email" autocomplete="email" placeholder="seuemail@exemplo.com"></label>
+<label class="field-label">Senha<input id="authPassword" type="password" autocomplete="current-password" placeholder="Mínimo de 6 caracteres"></label>
+<div class="button-row"><button id="loginBtn" class="primary">Entrar</button><button id="registerBtn" class="secondary">Criar conta</button></div>
+</div>
+<button id="logoutBtn" class="secondary full hidden">Sair da conta</button>
+<p class="muted tiny">Use a mesma conta no site e no APK para acessar seus dados. O backup local continua funcionando.</p>
+</div>
 <div class="settings-card"><h3>Backup dos seus dados</h3><p class="muted">Exporte uma cópia completa em JSON. Guarde o arquivo em outro local para não perder seu histórico.</p><div class="button-row"><button id="exportBtn" class="primary">Exportar backup</button><label class="secondary file-label">Importar backup<input id="importFile" type="file" accept="application/json"></label></div><button id="csvBtn" class="secondary full">Exportar sessões em CSV</button></div>
 <div class="settings-card"><h3>Preferências</h3><label class="field-label">Nome do aplicativo<input id="appName" value="Meu Ciclo" maxlength="30"></label><button id="saveNameBtn" class="secondary full">Salvar nome</button></div>
 <div class="settings-card"><h3>Sobre</h3><p class="muted">Seus dados ficam armazenados neste navegador, no próprio dispositivo. Não há conta, servidor ou assinatura.</p><p class="muted tiny">Importante: limpar os dados do navegador pode apagar seus registros. Faça backups regularmente.</p></div>
@@ -79,5 +90,8 @@
 <dialog id="subjectDialog"><form method="dialog" id="subjectForm"><div class="modal-head"><h2 id="subjectTitle">Adicionar matéria</h2><button class="icon-btn" value="cancel">×</button></div><label class="field-label">Nome<input id="subjectName" required maxlength="40" placeholder="Ex.: Matemática"></label><label class="field-label">Cor<input id="subjectColor" type="color" value="#7c8cff"></label><label class="field-label">Duração planejada (minutos)<input id="subjectDuration" type="number" min="1" max="600" value="60" required></label><div class="button-row"><button type="button" id="deleteSubjectBtn" class="secondary danger-text hidden">Excluir</button><button type="button" id="cancelSubject" class="secondary">Cancelar</button><button type="submit" class="primary">Salvar</button></div></form></dialog>
 <dialog id="confirmDialog"><form method="dialog"><p id="confirmText"></p><div class="button-row"><button value="cancel" class="secondary">Cancelar</button><button id="confirmYes" value="ok" class="primary">Confirmar</button></div></form></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="app.js"></script>
 </body></html>
