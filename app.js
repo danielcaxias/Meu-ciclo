@@ -33,22 +33,24 @@ async function save(){
  localDataExists=true;
  if(uidAtStart&&currentUser?.uid===uidAtStart&&activeStorageKey===owner&&cloudReady)queueCloudSave(snapshot,uidAtStart).catch(()=>{});
 }
-async function loadLocal(owner,allowLegacy=false){
- activeStorageKey=owner;
- state=freshState();localDataExists=false;
- for(const k of Object.keys(state)){
+async function loadLocal(owner,allowLegacy=false,token=null){
+ const loaded=freshState();let hasData=false;
+ for(const k of Object.keys(loaded)){
   let v=await dbGet(storageKey(k,owner));
   // Os dados antigos sem prefixo ficam somente no espaço local sem login.
   if(v===undefined&&allowLegacy&&owner==='guest')v=await dbGet(k);
-  if(v!==undefined){state[k]=v;localDataExists=true;}
+  if(token!==null&&token!==accountSwitchToken)return false;
+  if(v!==undefined){loaded[k]=v;hasData=true;}
  }
- if(!Array.isArray(state.goals))state.goals={dailyMinutes:90,weeklyMinutes:540,dailyQuestions:30};
- state.goals={dailyMinutes:90,weeklyMinutes:540,dailyQuestions:30,...state.goals};
- if(!Array.isArray(state.deletedSessionIds))state.deletedSessionIds=[];
- if(!Array.isArray(state.deletedBlockIds))state.deletedBlockIds=[];
- if(!state.blocks.length&&!(state.deletedBlockIds||[]).length)state.blocks=defaultBlocks.map(b=>({...b}));
- state.position=Math.max(0,Math.min(Number(state.position)||0,state.blocks.length-1));
- applyTheme();renderAll();
+ if(!Array.isArray(loaded.goals))loaded.goals={dailyMinutes:90,weeklyMinutes:540,dailyQuestions:30};
+ loaded.goals={dailyMinutes:90,weeklyMinutes:540,dailyQuestions:30,...loaded.goals};
+ if(!Array.isArray(loaded.deletedSessionIds))loaded.deletedSessionIds=[];
+ if(!Array.isArray(loaded.deletedBlockIds))loaded.deletedBlockIds=[];
+ if(!loaded.blocks.length&&!(loaded.deletedBlockIds||[]).length)loaded.blocks=defaultBlocks.map(b=>({...b}));
+ loaded.position=Math.max(0,Math.min(Number(loaded.position)||0,loaded.blocks.length-1));
+ if(token!==null&&token!==accountSwitchToken)return false;
+ activeStorageKey=owner;state=loaded;localDataExists=hasData;
+ applyTheme();renderAll();return true;
 }
 function cloudState(){
  return JSON.parse(JSON.stringify(state));
@@ -107,12 +109,12 @@ async function queueCloudSave(snapshot=cloudState(),uid=currentUser?.uid){
  }
 }
 async function syncUserData(user,token=++accountSwitchToken){
- cloudReady=false;accountSwitching=true;activeStorageKey=user.uid;
+ cloudReady=false;accountSwitching=true;
  const status=$('accountStatus');
  if(status)status.textContent="Conectado como "+(user.displayName||user.email||"conta Google")+" — carregando dados...";
  try{
-  await loadLocal(user.uid,false);
-  if(token!==accountSwitchToken||currentUser?.uid!==user.uid)return;
+  const loaded=await loadLocal(user.uid,false,token);
+  if(!loaded||token!==accountSwitchToken||currentUser?.uid!==user.uid)return;
   const ref=firebase.firestore().collection('users').doc(user.uid).collection('data').doc('main');
   const local=cloudState(),hasLocal=localDataExists;
   const merged=await firebase.firestore().runTransaction(async tx=>{
@@ -174,8 +176,8 @@ function setupFirebaseAuth(){
    renderAccount();
    if(user)syncUserData(user,token);
    else{
-    loadLocal('guest',true).then(()=>{
-     if(token!==accountSwitchToken||currentUser)return;
+    loadLocal('guest',true,token).then(loaded=>{
+     if(!loaded||token!==accountSwitchToken||currentUser)return;
      accountSwitching=false;renderAccount();
     }).catch(e=>{accountSwitching=false;console.error('Falha ao carregar dados locais:',e)});
    }
