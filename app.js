@@ -9,7 +9,7 @@ const firebaseConfig={
  appId:"1:968876969490:web:0c4f4a2d6c7cdfc8dc52cb"
 };
 let firebaseAuth=null, currentUser=null, cloudReady=false, localDataExists=false, cloudWriteQueue=Promise.resolve();
-let db, state={blocks:[],sessions:[],position:0,activeTimer:null,theme:'dark',appName:'Meu Ciclo',goals:{dailyMinutes:90,weeklyMinutes:540,dailyQuestions:30}};
+let db, state={blocks:[],sessions:[],deletedSessionIds:[],deletedBlockIds:[],blocksOrderUpdatedAt:0,goalsUpdatedAt:0,position:0,activeTimer:null,theme:'dark',appName:'Meu Ciclo',goals:{dailyMinutes:90,weeklyMinutes:540,dailyQuestions:30}};
 let editingBlock=null, editingSession=null, pendingResolve=null, timerInterval=null;
 const defaultBlocks=[
  {id:uid(),name:'Matemática',color:'#8ea4ff',duration:60},
@@ -38,6 +38,8 @@ async function load(){
  }
  if(!Array.isArray(state.goals))state.goals={dailyMinutes:90,weeklyMinutes:540,dailyQuestions:30};
  state.goals={dailyMinutes:90,weeklyMinutes:540,dailyQuestions:30,...state.goals};
+ if(!Array.isArray(state.deletedSessionIds))state.deletedSessionIds=[];
+ if(!Array.isArray(state.deletedBlockIds))state.deletedBlockIds=[];
  if(!state.blocks.length)state.blocks=defaultBlocks;
  state.position=Math.max(0,Math.min(state.position,state.blocks.length-1));
  applyTheme();renderAll();
@@ -45,28 +47,55 @@ async function load(){
 function cloudState(){
  return JSON.parse(JSON.stringify(state));
 }
-function mergeCloudState(remote,local){
+function mergeCloudState(remote={},local={}){
  const merged={...remote,...local};
- for(const key of ['blocks','sessions']){
+ const mergeTombstones=(key)=>{
   const map=new Map();
-  for(const item of (remote[key]||[]))map.set(item.id,item);
-  for(const item of (local[key]||[]))map.set(item.id,item);
-  merged[key]=Array.from(map.values());
- }
+  for(const item of [...(remote[key]||[]),...(local[key]||[])])
+   if(item?.id)map.set(item.id,Math.max(map.get(item.id)||0,Number(item.deletedAt)||0));
+  return Array.from(map,([id,deletedAt])=>({id,deletedAt}));
+ };
+ merged.deletedSessionIds=mergeTombstones('deletedSessionIds');
+ merged.deletedBlockIds=mergeTombstones('deletedBlockIds');
+ const mergeItems=(key,deletedKey)=>{
+  const map=new Map();
+  for(const item of (remote[key]||[]))if(item?.id)map.set(item.id,item);
+  for(const item of (local[key]||[])){
+   if(!item?.id)continue;
+   const previous=map.get(item.id);
+   if(!previous||(Number(item.updatedAt)||0)>=(Number(previous.updatedAt)||0))map.set(item.id,item);
+  }
+  const deleted=new Map(merged[deletedKey].map(x=>[x.id,Number(x.deletedAt)||0]));
+  return Array.from(map.values()).filter(item=>(deleted.get(item.id)||0)<=(Number(item.updatedAt)||0));
+ };
+ const blocks=mergeItems('blocks','deletedBlockIds');
+ const sessions=mergeItems('sessions','deletedSessionIds');
+ const orderSource=(Number(local.blocksOrderUpdatedAt)||0)>=(Number(remote.blocksOrderUpdatedAt)||0)?local:remote;
+ const orderedIds=(orderSource.blocks||[]).map(x=>x.id);
+ const blockMap=new Map(blocks.map(x=>[x.id,x]));
+ merged.blocks=orderedIds.map(id=>blockMap.get(id)).filter(Boolean);
+ for(const item of blocks)if(!orderedIds.includes(item.id))merged.blocks.push(item);
+ merged.sessions=sessions;
+ merged.blocksOrderUpdatedAt=Math.max(Number(remote.blocksOrderUpdatedAt)||0,Number(local.blocksOrderUpdatedAt)||0);
+ const localGoalTime=Number(local.goalsUpdatedAt)||0,remoteGoalTime=Number(remote.goalsUpdatedAt)||0;
+ merged.goals=localGoalTime>=remoteGoalTime?(local.goals||remote.goals):(remote.goals||local.goals);
+ merged.goalsUpdatedAt=Math.max(localGoalTime,remoteGoalTime);
  if(!merged.blocks.length)merged.blocks=defaultBlocks;
+ if(!Array.isArray(merged.sessions))merged.sessions=[];
  merged.position=Math.max(0,Math.min(Number(merged.position)||0,merged.blocks.length-1));
  return merged;
 }
 async function queueCloudSave(){
  if(!currentUser||!cloudReady||!window.firebase)return;
- const uid=currentUser.uid;
- const snapshot=cloudState();
- cloudWriteQueue=cloudWriteQueue.catch(()=>{}).then(()=>firebase.firestore()
-  .collection('users').doc(uid).collection('data').doc('main')
-  .set({state:snapshot,updatedAt:firebase.firestore.FieldValue.serverTimestamp()}));
- try{
-  await cloudWriteQueue;
- }catch(e){
+ const uid=currentUser.uid,snapshot=cloudState();
+ cloudWriteQueue=cloudWriteQueue.catch(()=>{}).then(()=>firebase.firestore().runTransaction(async tx=>{
+  const ref=firebase.firestore().collection('users').doc(uid).collection('data').doc('main');
+  const snap=await tx.get(ref),remote=snap.exists?(snap.data()?.state||{}):{};
+  const merged=mergeCloudState(remote,snapshot);
+  tx.set(ref,{state:merged,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
+  return merged;
+ }));
+ try{await cloudWriteQueue}catch(e){
   console.error('Falha ao sincronizar:',e);
   toast('Dados salvos neste aparelho, mas a sincronização falhou. Verifique a internet.');
   throw e;
@@ -78,28 +107,20 @@ async function syncUserData(user){
  if(status)status.textContent="Conectado como "+(user.displayName||user.email||"conta Google")+" — sincronizando...";
  try{
   const ref=firebase.firestore().collection('users').doc(user.uid).collection('data').doc('main');
-  const snap=await ref.get();
-  if(snap.exists&&snap.data()?.state){
-   const remote=snap.data().state;
-   const local=cloudState();
-   state=localDataExists?mergeCloudState(remote,local):{...state,...remote};
-   if(!Array.isArray(state.blocks))state.blocks=defaultBlocks;
-   if(!Array.isArray(state.sessions))state.sessions=[];
-   state.goals={dailyMinutes:90,weeklyMinutes:540,dailyQuestions:30,...(state.goals||{})};
-   state.position=Math.max(0,Math.min(Number(state.position)||0,state.blocks.length-1));
-   await Promise.all(Object.entries(state).map(([k,v])=>dbSet(k,v)));
-   localDataExists=true;
-   applyTheme();renderAll();
-   cloudReady=true;
-   await queueCloudSave();
-   if(status)status.textContent='Conectado como '+(user.displayName||user.email||'conta Google')+' — sincronizado: '+state.sessions.length+' registro(s).';
-   toast('Sincronização concluída: '+state.sessions.length+' registro(s) de estudo.');
-  }else{
-   await ref.set({state:cloudState(),updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
-   cloudReady=true;
-   if(status)status.textContent='Conectado como '+(user.displayName||user.email||'conta Google')+' — backup na nuvem ativado ('+state.sessions.length+' registros).';
-   toast('Backup na nuvem ativado. Registros enviados: '+state.sessions.length+'.');
-  }
+  const local=cloudState();
+  const merged=await firebase.firestore().runTransaction(async tx=>{
+   const snap=await tx.get(ref),remote=snap.exists?(snap.data()?.state||{}):{};
+   const result=snap.exists?mergeCloudState(remote,local):mergeCloudState({},local);
+   tx.set(ref,{state:result,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
+   return result;
+  });
+  state=merged;
+  state.goals={dailyMinutes:90,weeklyMinutes:540,dailyQuestions:30,...(state.goals||{})};
+  await Promise.all(Object.entries(state).map(([k,v])=>dbSet(k,v)));
+  localDataExists=true;cloudReady=true;
+  applyTheme();renderAll();
+  if(status)status.textContent='Conectado como '+(user.displayName||user.email||'conta Google')+' — sincronizado: '+state.sessions.length+' registro(s).';
+  toast('Sincronização concluída: '+state.sessions.length+' registro(s) de estudo.');
  }catch(e){
   cloudReady=false;
   console.error('Erro na sincronização com a nuvem:',e);
@@ -243,21 +264,21 @@ $('sessionCorrectLive').addEventListener('change',async()=>{if(!state.activeTime
 $('skipBtn').addEventListener('click',async()=>{if(!state.blocks.length)return;state.position=(state.position+1)%state.blocks.length;await save();renderAll();toast('Próximo bloco atualizado')});
 $('timerHint').addEventListener('click',()=>{if(state.activeTimer)finishSession()});
 $('startBtn').addEventListener('contextmenu',e=>{e.preventDefault();if(state.activeTimer)finishSession()});
-$('sessionForm').addEventListener('submit',async e=>{e.preventDefault();const id=$('sessionSubject').value;const block=state.blocks.find(b=>b.id===id);const hours=Number($('sessionHours').value)||0,mins=Number($('sessionMinutes').value)||0,questions=Number($('sessionQuestions').value)||0,correct=Number($('sessionCorrect').value)||0;if(correct>questions){toast('Acertos não podem superar questões resolvidas.');return}const timer=$('sessionDialog').dataset.timer==='1';const s={id:editingSession||uid(),subject:block?.name||$('sessionSubject').selectedOptions[0]?.textContent||'Matéria',color:block?.color||'#8ea4ff',topic:$('sessionTopic').value.trim(),seconds:(hours*60+mins)*60,questions,correct,notes:$('sessionNotes').value.trim(),date:editingSession?state.sessions.find(x=>x.id===editingSession)?.date:new Date().toISOString()};if(editingSession)state.sessions=state.sessions.map(x=>x.id===editingSession?s:x);else state.sessions.push(s);if(timer){const blockId=$('sessionDialog').dataset.blockId||state.activeTimer?.blockId;const idx=state.blocks.findIndex(b=>b.id===blockId);if(idx>=0)state.position=(idx+1)%state.blocks.length;state.activeTimer=null}await save();closeSession();renderAll();toast('Registro salvo')});
+$('sessionForm').addEventListener('submit',async e=>{e.preventDefault();const id=$('sessionSubject').value;const block=state.blocks.find(b=>b.id===id);const hours=Number($('sessionHours').value)||0,mins=Number($('sessionMinutes').value)||0,questions=Number($('sessionQuestions').value)||0,correct=Number($('sessionCorrect').value)||0;if(correct>questions){toast('Acertos não podem superar questões resolvidas.');return}const timer=$('sessionDialog').dataset.timer==='1';if(hours<0||hours>23||mins<1||mins>60||questions<0||questions>1000||correct<0||correct>1000){toast('Confira os limites: horas 0–23, minutos 1–60 e questões/acertos 0–1000.');return}const now=Date.now();const s={id:editingSession||uid(),updatedAt:now,subject:block?.name||$('sessionSubject').selectedOptions[0]?.textContent||'Matéria',color:block?.color||'#8ea4ff',topic:$('sessionTopic').value.trim(),seconds:(hours*60+mins)*60,questions,correct,notes:$('sessionNotes').value.trim(),date:editingSession?state.sessions.find(x=>x.id===editingSession)?.date:new Date().toISOString()};if(editingSession)state.sessions=state.sessions.map(x=>x.id===editingSession?s:x);else state.sessions.push(s);if(timer){const blockId=$('sessionDialog').dataset.blockId||state.activeTimer?.blockId;const idx=state.blocks.findIndex(b=>b.id===blockId);if(idx>=0)state.position=(idx+1)%state.blocks.length;state.activeTimer=null}await save();closeSession();renderAll();toast('Registro salvo')});
 $('cancelSession').onclick=()=>{if($('sessionDialog').dataset.timer==='1'&&state.activeTimer===null){/* timer remains stopped; session can be manually entered later */}closeSession()};
 $('manualSessionBtn').onclick=()=>openSessionDialog();$('historySubject').onchange=renderHistory;$('historySearch').oninput=renderHistory;$('statsPeriod').onchange=renderStats;
-$('historyList').addEventListener('click',async e=>{const edit=e.target.closest('[data-session-edit]'),del=e.target.closest('[data-session-delete]');if(edit){const s=state.sessions.find(x=>x.id===edit.dataset.sessionEdit);if(s)openSessionDialog({session:s})}if(del){const id=del.dataset.sessionDelete;if(await confirm('Excluir este registro?')){state.sessions=state.sessions.filter(s=>s.id!==id);await save();renderAll();toast('Registro excluído')}}});
-$('addBlockBtn').onclick=()=>openBlockDialog();$('cycleList').addEventListener('click',async e=>{const b=e.target.closest('[data-id]');if(!b)return;const i=state.blocks.findIndex(x=>x.id===b.dataset.id);const act=b.dataset.act;if(act==='edit')openBlockDialog(state.blocks[i]);if(act==='up'&&i>0){[state.blocks[i-1],state.blocks[i]]=[state.blocks[i],state.blocks[i-1]];if(state.position===i)state.position--;else if(state.position===i-1)state.position++;await save();renderAll()}if(act==='down'&&i<state.blocks.length-1){[state.blocks[i+1],state.blocks[i]]=[state.blocks[i],state.blocks[i+1]];if(state.position===i)state.position++;else if(state.position===i+1)state.position--;await save();renderAll()}});
+$('historyList').addEventListener('click',async e=>{const edit=e.target.closest('[data-session-edit]'),del=e.target.closest('[data-session-delete]');if(edit){const s=state.sessions.find(x=>x.id===edit.dataset.sessionEdit);if(s)openSessionDialog({session:s})}if(del){const id=del.dataset.sessionDelete;if(await confirm('Excluir este registro?')){state.sessions=state.sessions.filter(s=>s.id!==id);state.deletedSessionIds=[...(state.deletedSessionIds||[]).filter(x=>x.id!==id),{id,deletedAt:Date.now()}];await save();renderAll();toast('Registro excluído')}}});
+$('addBlockBtn').onclick=()=>openBlockDialog();$('cycleList').addEventListener('click',async e=>{const b=e.target.closest('[data-id]');if(!b)return;const i=state.blocks.findIndex(x=>x.id===b.dataset.id);const act=b.dataset.act;if(act==='edit')openBlockDialog(state.blocks[i]);if(act==='up'&&i>0){[state.blocks[i-1],state.blocks[i]]=[state.blocks[i],state.blocks[i-1]];state.blocksOrderUpdatedAt=Date.now();if(state.position===i)state.position--;else if(state.position===i-1)state.position++;await save();renderAll()}if(act==='down'&&i<state.blocks.length-1){[state.blocks[i+1],state.blocks[i]]=[state.blocks[i],state.blocks[i+1]];state.blocksOrderUpdatedAt=Date.now();if(state.position===i)state.position++;else if(state.position===i+1)state.position--;await save();renderAll()}});
 function openBlockDialog(b=null){editingBlock=b?.id||null;$('subjectTitle').textContent=b?'Editar bloco':'Adicionar bloco';$('subjectName').value=b?.name||'';$('subjectColor').value=b?.color||'#8ea4ff';$('subjectDuration').value=b?.duration||60;$('deleteSubjectBtn').classList.toggle('hidden',!b);$('subjectDialog').showModal()}
-$('subjectForm').onsubmit=async e=>{e.preventDefault();const item={id:editingBlock||uid(),name:$('subjectName').value.trim(),color:$('subjectColor').value,duration:Number($('subjectDuration').value)};if(editingBlock){const i=state.blocks.findIndex(b=>b.id===editingBlock);state.blocks[i]=item}else state.blocks.push(item);if(!state.blocks.length)state.position=0;await save();$('subjectDialog').close();renderAll();toast('Ciclo atualizado')};
-$('deleteSubjectBtn').onclick=async()=>{if(!editingBlock)return;if(!await confirm('Excluir este bloco do ciclo? Os registros antigos serão preservados.'))return;const i=state.blocks.findIndex(b=>b.id===editingBlock);state.blocks.splice(i,1);if(state.position>=state.blocks.length)state.position=0;await save();$('subjectDialog').close();renderAll();toast('Bloco excluído')};
+$('subjectForm').onsubmit=async e=>{e.preventDefault();const item={id:editingBlock||uid(),updatedAt:Date.now(),name:$('subjectName').value.trim(),color:$('subjectColor').value,duration:Number($('subjectDuration').value)};if(item.duration<1||item.duration>60){toast('A duração do bloco deve ficar entre 1 e 60 minutos.');return}if(editingBlock){const i=state.blocks.findIndex(b=>b.id===editingBlock);state.blocks[i]=item}else state.blocks.push(item);state.blocksOrderUpdatedAt=Date.now();if(!state.blocks.length)state.position=0;await save();$('subjectDialog').close();renderAll();toast('Ciclo atualizado')};
+$('deleteSubjectBtn').onclick=async()=>{if(!editingBlock)return;if(!await confirm('Excluir este bloco do ciclo? Os registros antigos serão preservados.'))return;const i=state.blocks.findIndex(b=>b.id===editingBlock);state.blocks.splice(i,1);state.deletedBlockIds=[...(state.deletedBlockIds||[]).filter(x=>x.id!==editingBlock),{id:editingBlock,deletedAt:Date.now()}];state.blocksOrderUpdatedAt=Date.now();if(state.position>=state.blocks.length)state.position=0;await save();$('subjectDialog').close();renderAll();toast('Bloco excluído')};
 $('cancelSubject').onclick=()=>$('subjectDialog').close();
 $('resetCycleBtn').onclick=async()=>{if(await confirm('Voltar a posição do ciclo para o primeiro bloco? O histórico não será apagado.')){state.position=0;await save();renderAll();toast('Ciclo voltou ao primeiro bloco')}};
 function confirm(msg){$('confirmText').textContent=msg;$('confirmDialog').showModal();return new Promise(resolve=>{pendingResolve=resolve})}
 $('confirmDialog').addEventListener('close',()=>{if(pendingResolve){pendingResolve($('confirmDialog').returnValue==='ok');pendingResolve=null}});
 $('themeBtn').onclick=async()=>{state.theme=state.theme==='dark'?'light':'dark';applyTheme();await save()};
 function applyTheme(){document.documentElement.classList.toggle('light',state.theme==='light');$('themeBtn').textContent=state.theme==='light'?'☀':'☾'}
-$('saveGoalsBtn').onclick=async()=>{const dailyMinutes=Number($('goalDailyMinutes').value),weeklyMinutes=Number($('goalWeeklyMinutes').value),dailyQuestions=Number($('goalDailyQuestions').value);if(!dailyMinutes||!weeklyMinutes||!dailyQuestions||dailyMinutes<1||weeklyMinutes<1||dailyQuestions<1){toast('Informe metas maiores que zero.');return}state.goals={dailyMinutes,weeklyMinutes,dailyQuestions};await save();renderAll();toast('Metas atualizadas')};
+$('saveGoalsBtn').onclick=async()=>{const dailyMinutes=Number($('goalDailyMinutes').value),weeklyMinutes=Number($('goalWeeklyMinutes').value),dailyQuestions=Number($('goalDailyQuestions').value);if(!dailyMinutes||!weeklyMinutes||!dailyQuestions||dailyMinutes<1||weeklyMinutes<1||dailyQuestions<1){toast('Informe metas maiores que zero.');return}if(dailyMinutes<1||dailyMinutes>1440||weeklyMinutes<1||weeklyMinutes>10080||dailyQuestions<1||dailyQuestions>1000){toast('Limites: meta diária 1–1440 min, semanal 1–10080 min e questões 1–1000.');return}state.goals={dailyMinutes,weeklyMinutes,dailyQuestions};state.goalsUpdatedAt=Date.now();await save();renderAll();toast('Metas atualizadas')};
 $('saveNameBtn').onclick=async()=>{state.appName=$('appName').value.trim()||'Meu Ciclo';await save();renderAll();toast('Nome atualizado')};
 $('exportBtn').onclick=()=>{const blob=new Blob([JSON.stringify({app:'Meu Ciclo',version:1,exportedAt:new Date().toISOString(),state},null,2)],{type:'application/json'});download(blob,`meu-ciclo-backup-${dateKey(new Date())}.json`);toast('Backup exportado')};
 $('importFile').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{const data=JSON.parse(await file.text());const incoming=data.state||data;if(!Array.isArray(incoming.blocks)||!Array.isArray(incoming.sessions))throw Error('Formato inválido');if(!await confirm('Importar substituirá os dados atuais deste dispositivo. Deseja continuar?'))return;for(const k of Object.keys(state))if(incoming[k]!==undefined)state[k]=incoming[k];await save();renderAll();toast('Backup importado com sucesso')}catch(err){toast('Não foi possível importar: arquivo inválido')}e.target.value=''};
