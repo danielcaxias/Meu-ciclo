@@ -55,8 +55,11 @@ function setupFirebaseAuth(){
  try{
   if(!firebase.apps.length)firebase.initializeApp(firebaseConfig);
   firebaseAuth=firebase.auth();
-  firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(()=>{});
+  firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(e=>toast(authErrorMessage(e)));
   firebaseAuth.onAuthStateChanged(user=>{currentUser=user;renderAccount()});
+  firebaseAuth.getRedirectResult().then(result=>{
+   if(result&&result.user)toast("Login com Google realizado.");
+  }).catch(e=>toast(authErrorMessage(e)));
   $('googleLoginBtn').onclick=async()=>{
    const btn=$('googleLoginBtn');
    if(window.Capacitor?.isNativePlatform?.()){
@@ -65,20 +68,24 @@ function setupFirebaseAuth(){
    }
    btn.disabled=true;
    try{
+    await firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
     const provider=new firebase.auth.GoogleAuthProvider();
     provider.setCustomParameters({prompt:"select_account"});
-    const isMobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-    if(isMobile){
-     await firebaseAuth.signInWithRedirect(provider);
-    }else{
-     await firebaseAuth.signInWithPopup(provider);
-    }
+    await firebaseAuth.signInWithPopup(provider);
+    toast("Login com Google realizado.");
    }catch(e){
-    toast(authErrorMessage(e));
-    btn.disabled=false;
+    if(e.code==="auth/popup-blocked"){
+     try{
+      const provider=new firebase.auth.GoogleAuthProvider();
+      provider.setCustomParameters({prompt:"select_account"});
+      await firebaseAuth.signInWithRedirect(provider);
+     }catch(redirectError){toast(authErrorMessage(redirectError));btn.disabled=false}
+    }else{
+     toast(authErrorMessage(e));
+     btn.disabled=false;
+    }
    }
   };
-  firebaseAuth.getRedirectResult().catch(e=>toast(authErrorMessage(e)));
   $('loginBtn').onclick=async()=>{
    const email=$('authEmail').value.trim(),password=$('authPassword').value;
    if(!email||!password){toast("Informe e-mail e senha.");return}
