@@ -55,14 +55,20 @@ function mergeCloudState(remote,local){
  merged.position=Math.max(0,Math.min(Number(merged.position)||0,merged.blocks.length-1));
  return merged;
 }
-function queueCloudSave(){
+async function queueCloudSave(){
  if(!currentUser||!cloudReady||!window.firebase)return;
  const uid=currentUser.uid;
  const snapshot=cloudState();
  cloudWriteQueue=cloudWriteQueue.then(()=>firebase.firestore()
   .collection('users').doc(uid).collection('data').doc('main')
-  .set({state:snapshot,updatedAt:firebase.firestore.FieldValue.serverTimestamp()}))
-  .catch(e=>{console.error('Falha ao sincronizar:',e);toast('Dados salvos neste aparelho, mas a sincronização falhou. Verifique a internet.')});
+  .set({state:snapshot,updatedAt:firebase.firestore.FieldValue.serverTimestamp()}));
+ try{
+  await cloudWriteQueue;
+ }catch(e){
+  console.error('Falha ao sincronizar:',e);
+  toast('Dados salvos neste aparelho, mas a sincronização falhou. Verifique a internet.');
+  throw e;
+ }
 }
 async function syncUserData(user){
  cloudReady=false;
@@ -71,7 +77,8 @@ async function syncUserData(user){
   const snap=await ref.get();
   if(snap.exists&&snap.data()?.state){
    const remote=snap.data().state;
-   state=localDataExists?mergeCloudState(remote,cloudState()):{...state,...remote};
+   const local=cloudState();
+   state=localDataExists?mergeCloudState(remote,local):{...state,...remote};
    if(!Array.isArray(state.blocks))state.blocks=defaultBlocks;
    if(!Array.isArray(state.sessions))state.sessions=[];
    state.position=Math.max(0,Math.min(Number(state.position)||0,state.blocks.length-1));
@@ -79,17 +86,17 @@ async function syncUserData(user){
    localDataExists=true;
    applyTheme();renderAll();
    cloudReady=true;
-   if(localDataExists)queueCloudSave();
-   toast('Seus dados foram sincronizados.');
+   await queueCloudSave();
+   toast('Sincronização concluída: '+state.sessions.length+' registro(s) de estudo.');
   }else{
    await ref.set({state:cloudState(),updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
    cloudReady=true;
-   toast('Backup na nuvem ativado para esta conta.');
+   toast('Backup na nuvem ativado. Registros enviados: '+state.sessions.length+'.');
   }
  }catch(e){
   cloudReady=false;
   console.error('Erro na sincronização com a nuvem:',e);
-  toast('Não foi possível sincronizar com a nuvem. Seus dados locais foram preservados.');
+  toast('Falha na sincronização. Seus dados locais foram preservados; tente novamente com internet.');
  }
 }
 
