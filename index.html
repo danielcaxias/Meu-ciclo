@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111827"><meta name="description" content="Gerenciador pessoal de ciclo de estudos">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>Meu Ciclo</title><link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app-shell">
+<header class="topbar"><div><div class="eyebrow">SEU ESPAÇO DE APRENDIZAGEM</div><h1>Meu Ciclo</h1></div><button id="themeBtn" class="icon-btn" aria-label="Alternar tema">☾</button></header>
+<main>
+<section id="view-home" class="view active">
+<div class="section-head"><div><div class="eyebrow">CONTINUE DE ONDE PAROU</div><h2>Próximo estudo</h2></div><span class="pill" id="cyclePosition">Bloco 1</span></div>
+<div class="hero-card">
+<div class="subject-dot" id="nextDot"></div><div class="muted small">SUA PRÓXIMA MATÉRIA</div><h2 id="nextSubject">Matemática</h2><div class="hero-meta"><span id="nextDuration">60 min planejados</span><span id="cycleCount">de 6 blocos</span></div>
+<div class="timer" id="timerDisplay">00:00:00</div>
+<div class="button-row"><button id="startBtn" class="primary">▶ Iniciar estudo</button><button id="finishBtn" class="secondary hidden">Finalizar</button><button id="skipBtn" class="secondary">Pular bloco</button></div>
+<div id="timerHint" class="muted tiny">O cronômetro continua contando mesmo se você fechar a página.</div>
+</div>
+<div class="stats-grid">
+<div class="stat-card"><span class="muted">Hoje</span><strong id="todayTime">0 min</strong><small>tempo estudado</small></div>
+<div class="stat-card"><span class="muted">Este mês</span><strong id="monthTime">0 h</strong><small>tempo acumulado</small></div>
+<div class="stat-card"><span class="muted">Questões</span><strong id="totalQuestions">0</strong><small>resolvidas</small></div>
+</div>
+<div class="section-head compact"><h3>Seu ciclo</h3><button class="text-btn" data-nav="cycle">Editar ciclo →</button></div>
+<div id="homeCycle" class="list-card"></div>
+</section>
+
+<section id="view-cycle" class="view">
+<div class="section-head"><div><div class="eyebrow">ORGANIZAÇÃO</div><h2>Seu ciclo</h2></div><button id="addBlockBtn" class="primary small-btn">＋ Matéria</button></div>
+<p class="muted">A sequência é contínua: dias sem estudar não reiniciam o ciclo.</p>
+<div id="cycleList" class="list-card"></div>
+<div class="button-row"><button id="resetCycleBtn" class="secondary danger-text">Reiniciar posição do ciclo</button></div>
+</section>
+
+<section id="view-history" class="view">
+<div class="section-head"><div><div class="eyebrow">SEU CAMINHO</div><h2>Histórico</h2></div><button id="manualSessionBtn" class="primary small-btn">＋ Registro</button></div>
+<div class="filters"><select id="historySubject"><option value="">Todas as matérias</option></select><input id="historySearch" placeholder="Buscar assunto..." /></div>
+<div id="historyList" class="list-card"></div>
+</section>
+
+<section id="view-stats" class="view">
+<div class="section-head"><div><div class="eyebrow">ACOMPANHAMENTO</div><h2>Estatísticas</h2></div></div>
+<div class="filters"><select id="statsPeriod"><option value="month">Este mês</option><option value="week">Esta semana</option><option value="year">Este ano</option><option value="all">Todo o período</option></select></div>
+<div class="stats-grid">
+<div class="stat-card"><span class="muted">Tempo estudado</span><strong id="statTime">0 h</strong></div>
+<div class="stat-card"><span class="muted">Sessões</span><strong id="statSessions">0</strong></div>
+<div class="stat-card"><span class="muted">Questões</span><strong id="statQuestions">0</strong></div>
+<div class="stat-card"><span class="muted">Média de acertos</span><strong id="statAccuracy">—</strong></div>
+</div>
+<div class="chart-card"><h3>Tempo por matéria</h3><div id="subjectBars" class="bars"></div></div>
+<div class="chart-card"><h3>Tempo por dia (últimos 14 dias)</h3><div id="dailyBars" class="bars daily-bars"></div></div>
+<div class="chart-card"><h3>Distribuição do tempo</h3><div id="distribution" class="distribution"></div></div>
+<p class="muted tiny">Os gráficos são calculados exclusivamente a partir dos seus registros.</p>
+</section>
+
+<section id="view-settings" class="view">
+<div class="section-head"><div><div class="eyebrow">PREFERÊNCIAS E DADOS</div><h2>Configurações</h2></div></div>
+<div class="settings-card"><h3>Backup dos seus dados</h3><p class="muted">Exporte uma cópia completa em JSON. Guarde o arquivo em outro local para não perder seu histórico.</p><div class="button-row"><button id="exportBtn" class="primary">Exportar backup</button><label class="secondary file-label">Importar backup<input id="importFile" type="file" accept="application/json"></label></div><button id="csvBtn" class="secondary full">Exportar sessões em CSV</button></div>
+<div class="settings-card"><h3>Preferências</h3><label class="field-label">Nome do aplicativo<input id="appName" value="Meu Ciclo" maxlength="30"></label><button id="saveNameBtn" class="secondary full">Salvar nome</button></div>
+<div class="settings-card"><h3>Sobre</h3><p class="muted">Seus dados ficam armazenados neste navegador, no próprio dispositivo. Não há conta, servidor ou assinatura.</p><p class="muted tiny">Importante: limpar os dados do navegador pode apagar seus registros. Faça backups regularmente.</p></div>
+</section>
+</main>
+<nav class="bottom-nav">
+<button class="nav-item active" data-nav="home"><span>⌂</span>Início</button><button class="nav-item" data-nav="cycle"><span>↻</span>Ciclo</button><button class="nav-item" data-nav="history"><span>▤</span>Histórico</button><button class="nav-item" data-nav="stats"><span>▥</span>Dados</button><button class="nav-item" data-nav="settings"><span>⚙</span>Ajustes</button>
+</nav>
+</div>
+
+<dialog id="sessionDialog"><form method="dialog" id="sessionForm"><div class="modal-head"><h2 id="sessionTitle">Registrar estudo</h2><button class="icon-btn" value="cancel" aria-label="Fechar">×</button></div>
+<label class="field-label">Matéria<select id="sessionSubject" required></select></label>
+<label class="field-label">Assunto estudado<input id="sessionTopic" placeholder="Ex.: Funções do 1º grau"></label>
+<div class="two-col"><label class="field-label">Horas<input id="sessionHours" type="number" min="0" max="24" value="1"></label><label class="field-label">Minutos<input id="sessionMinutes" type="number" min="0" max="59" value="0"></label></div>
+<div class="two-col"><label class="field-label">Questões resolvidas<input id="sessionQuestions" type="number" min="0" value="0"></label><label class="field-label">Acertos<input id="sessionCorrect" type="number" min="0" value="0"></label></div>
+<label class="field-label">Observações<textarea id="sessionNotes" rows="2" placeholder="Opcional"></textarea></label>
+<div class="button-row"><button type="button" id="cancelSession" class="secondary">Cancelar</button><button type="submit" class="primary">Salvar sessão</button></div>
+</form></dialog>
+<dialog id="subjectDialog"><form method="dialog" id="subjectForm"><div class="modal-head"><h2 id="subjectTitle">Adicionar matéria</h2><button class="icon-btn" value="cancel">×</button></div><label class="field-label">Nome<input id="subjectName" required maxlength="40" placeholder="Ex.: Matemática"></label><label class="field-label">Cor<input id="subjectColor" type="color" value="#7c8cff"></label><label class="field-label">Duração planejada (minutos)<input id="subjectDuration" type="number" min="1" max="600" value="60" required></label><div class="button-row"><button type="button" id="deleteSubjectBtn" class="secondary danger-text hidden">Excluir</button><button type="button" id="cancelSubject" class="secondary">Cancelar</button><button type="submit" class="primary">Salvar</button></div></form></dialog>
+<dialog id="confirmDialog"><form method="dialog"><p id="confirmText"></p><div class="button-row"><button value="cancel" class="secondary">Cancelar</button><button id="confirmYes" value="ok" class="primary">Confirmar</button></div></form></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body></html>

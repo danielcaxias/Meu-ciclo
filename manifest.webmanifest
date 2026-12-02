@@ -1,0 +1,19 @@
+{
+  "name": "Meu Ciclo - Estudos",
+  "short_name": "Meu Ciclo",
+  "description": "Gerenciador pessoal de ciclo de estudos",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0c111b",
+  "theme_color": "#111827",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
