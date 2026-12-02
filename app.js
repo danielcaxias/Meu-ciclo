@@ -29,7 +29,13 @@ async function save(){
  if(currentUser&&cloudReady)queueCloudSave();
 }
 async function load(){
- for(const k of Object.keys(state)){const v=await dbGet(k);if(v!==undefined){state[k]=v;localDataExists=true}}
+ for(const k of Object.keys(state)){
+  const v=await dbGet(k);
+  if(v!==undefined){
+   state[k]=v;
+   if(k==='blocks'||k==='sessions')localDataExists=true;
+  }
+ }
  if(!state.blocks.length)state.blocks=defaultBlocks;
  state.position=Math.max(0,Math.min(state.position,state.blocks.length-1));
  applyTheme();renderAll();
