@@ -1,5 +1,14 @@
 const $=id=>document.getElementById(id);
 const DB_NAME='meu-ciclo-db', DB_VERSION=1;
+const firebaseConfig={
+ apiKey:"AIzaSyAs6rWRxs9nDbZsh6L9F-xUgSAnGK_sH6w",
+ authDomain:"meu-ciclo-efe3b.firebaseapp.com",
+ projectId:"meu-ciclo-efe3b",
+ storageBucket:"meu-ciclo-efe3b.firebasestorage.app",
+ messagingSenderId:"968876969490",
+ appId:"1:968876969490:web:0c4f4a2d6c7cdfc8dc52cb"
+};
+let firebaseAuth=null, currentUser=null;
 let db, state={blocks:[],sessions:[],position:0,activeTimer:null,theme:'dark',appName:'Meu Ciclo'};
 let editingBlock=null, editingSession=null, pendingResolve=null, timerInterval=null;
 const defaultBlocks=[
@@ -16,6 +25,57 @@ function dbGet(key){return new Promise((res,rej)=>{const r=db.transaction('data'
 function dbSet(key,value){return new Promise((res,rej)=>{const tx=db.transaction('data','readwrite');tx.objectStore('data').put({key,value});tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error)})}
 async function save(){await Promise.all(Object.entries(state).map(([k,v])=>dbSet(k,v)))}
 async function load(){for(const k of Object.keys(state)){const v=await dbGet(k);if(v!==undefined)state[k]=v}if(!state.blocks.length)state.blocks=defaultBlocks;state.position=Math.max(0,Math.min(state.position,state.blocks.length-1));applyTheme();renderAll()}
+
+function authErrorMessage(error){
+ const messages={
+  "auth/email-already-in-use":"Este e-mail já possui uma conta. Tente entrar.",
+  "auth/invalid-email":"Digite um e-mail válido.",
+  "auth/weak-password":"A senha precisa ter pelo menos 6 caracteres.",
+  "auth/user-not-found":"Conta não encontrada. Confira o e-mail ou crie uma conta.",
+  "auth/wrong-password":"Senha incorreta. Tente novamente.",
+  "auth/invalid-credential":"E-mail ou senha incorretos.",
+  "auth/too-many-requests":"Muitas tentativas. Aguarde um pouco e tente novamente.",
+  "auth/network-request-failed":"Sem conexão. Verifique sua internet."
+ };
+ return messages[error.code]||"Não foi possível autenticar. "+(error.message||"Tente novamente.");
+}
+function renderAccount(){
+ const status=$('accountStatus'),fields=$('authFields'),logout=$('logoutBtn');
+ if(!status||!fields||!logout)return;
+ if(currentUser){
+  status.textContent="Conectado como "+currentUser.email;
+  fields.classList.add('hidden');logout.classList.remove('hidden');
+ }else{
+  status.textContent="Você ainda não entrou em uma conta.";
+  fields.classList.remove('hidden');logout.classList.add('hidden');
+ }
+}
+function setupFirebaseAuth(){
+ if(!window.firebase){$('accountStatus').textContent="Não foi possível carregar o Firebase. Verifique a conexão com a internet.";return}
+ try{
+  if(!firebase.apps.length)firebase.initializeApp(firebaseConfig);
+  firebaseAuth=firebase.auth();
+  firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(()=>{});
+  firebaseAuth.onAuthStateChanged(user=>{currentUser=user;renderAccount()});
+  $('loginBtn').onclick=async()=>{
+   const email=$('authEmail').value.trim(),password=$('authPassword').value;
+   if(!email||!password){toast("Informe e-mail e senha.");return}
+   $('loginBtn').disabled=true;
+   try{await firebaseAuth.signInWithEmailAndPassword(email,password);toast("Login realizado.")}catch(e){toast(authErrorMessage(e))}
+   finally{$('loginBtn').disabled=false}
+  };
+  $('registerBtn').onclick=async()=>{
+   const email=$('authEmail').value.trim(),password=$('authPassword').value;
+   if(!email||!password){toast("Informe e-mail e senha.");return}
+   if(password.length<6){toast("A senha precisa ter pelo menos 6 caracteres.");return}
+   $('registerBtn').disabled=true;
+   try{await firebaseAuth.createUserWithEmailAndPassword(email,password);toast("Conta criada com sucesso.")}catch(e){toast(authErrorMessage(e))}
+   finally{$('registerBtn').disabled=false}
+  };
+  $('logoutBtn').onclick=async()=>{try{await firebaseAuth.signOut();toast("Você saiu da conta.")}catch(e){toast(authErrorMessage(e))}};
+ }catch(e){$('accountStatus').textContent="Erro ao iniciar o Firebase. Verifique a configuração."}
+}
+
 function toast(msg){$('toast').textContent=msg;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),2400)}
 function fmtTime(sec){sec=Math.max(0,Math.floor(sec));return [Math.floor(sec/3600),Math.floor(sec%3600/60),sec%60].map(x=>String(x).padStart(2,'0')).join(':')}
 function durationText(min){if(min<60)return `${min} min`;return `${Math.floor(min/60)}h${min%60?` ${min%60}min`:''}`}
@@ -77,4 +137,4 @@ function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&l
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 // O início da sessão permanece salvo como timestamp. Não altere o cronômetro no beforeunload:
 // esse evento não garante a conclusão de gravações assíncronas e pode corromper o estado.
-(async()=>{try{db=await openDB();await load();}catch(e){alert('Não foi possível iniciar o armazenamento local. Use um navegador atualizado.')}})();
+(async()=>{try{db=await openDB();await load();setupFirebaseAuth();}catch(e){alert('Não foi possível iniciar o armazenamento local. Use um navegador atualizado.')}})();
