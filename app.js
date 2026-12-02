@@ -43,7 +43,7 @@ function renderAccount(){
  const status=$('accountStatus'),fields=$('authFields'),logout=$('logoutBtn');
  if(!status||!fields||!logout)return;
  if(currentUser){
-  status.textContent="Conectado como "+currentUser.email;
+  status.textContent="Conectado como "+(currentUser.displayName||currentUser.email||"conta Google");
   fields.classList.add('hidden');logout.classList.remove('hidden');
  }else{
   status.textContent="Você ainda não entrou em uma conta.";
@@ -57,6 +57,30 @@ function setupFirebaseAuth(){
   firebaseAuth=firebase.auth();
   firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(()=>{});
   firebaseAuth.onAuthStateChanged(user=>{currentUser=user;renderAccount()});
+  $('googleLoginBtn').onclick=async()=>{
+   const btn=$('googleLoginBtn');
+   if(window.Capacitor?.isNativePlatform?.()){
+    toast("O login Google no APK precisa da integração nativa, que faremos na próxima etapa.");
+    return;
+   }
+   btn.disabled=true;
+   try{
+    const provider=new firebase.auth.GoogleAuthProvider();
+    provider.setCustomParameters({prompt:"select_account"});
+    await firebaseAuth.signInWithPopup(provider);
+    toast("Login com Google realizado.");
+   }catch(e){
+    if(e.code==="auth/popup-blocked"){
+     try{await firebaseAuth.signInWithRedirect(new firebase.auth.GoogleAuthProvider())}
+     catch(redirectError){toast(authErrorMessage(redirectError))}
+    }else if(e.code==="auth/popup-closed-by-user"){
+     toast("A janela de login foi fechada antes da conclusão.");
+    }else{
+     toast(authErrorMessage(e));
+    }
+   }finally{btn.disabled=false}
+  };
+  firebaseAuth.getRedirectResult().catch(e=>toast(authErrorMessage(e)));
   $('loginBtn').onclick=async()=>{
    const email=$('authEmail').value.trim(),password=$('authPassword').value;
    if(!email||!password){toast("Informe e-mail e senha.");return}
