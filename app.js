@@ -72,6 +72,8 @@ async function queueCloudSave(){
 }
 async function syncUserData(user){
  cloudReady=false;
+ const status=$('accountStatus');
+ if(status)status.textContent="Conectado como "+(user.displayName||user.email||"conta Google")+" — sincronizando...";
  try{
   const ref=firebase.firestore().collection('users').doc(user.uid).collection('data').doc('main');
   const snap=await ref.get();
@@ -87,15 +89,18 @@ async function syncUserData(user){
    applyTheme();renderAll();
    cloudReady=true;
    await queueCloudSave();
+   if(status)status.textContent='Conectado como '+(user.displayName||user.email||'conta Google')+' — sincronizado: '+state.sessions.length+' registro(s).';
    toast('Sincronização concluída: '+state.sessions.length+' registro(s) de estudo.');
   }else{
    await ref.set({state:cloudState(),updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
    cloudReady=true;
+   if(status)status.textContent='Conectado como '+(user.displayName||user.email||'conta Google')+' — backup na nuvem ativado ('+state.sessions.length+' registros).';
    toast('Backup na nuvem ativado. Registros enviados: '+state.sessions.length+'.');
   }
  }catch(e){
   cloudReady=false;
   console.error('Erro na sincronização com a nuvem:',e);
+  if(status)status.textContent='Conectado como '+(user.displayName||user.email||'conta Google')+' — falha na sincronização: '+(e.code||e.message||'erro desconhecido');
   toast('Falha na sincronização. Seus dados locais foram preservados; tente novamente com internet.');
  }
 }
