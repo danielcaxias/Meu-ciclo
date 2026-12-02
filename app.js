@@ -8,7 +8,7 @@ const firebaseConfig={
  messagingSenderId:"968876969490",
  appId:"1:968876969490:web:0c4f4a2d6c7cdfc8dc52cb"
 };
-let firebaseAuth=null, currentUser=null;
+let firebaseAuth=null, currentUser=null, cloudReady=false, localDataExists=false, cloudWriteQueue=Promise.resolve();
 let db, state={blocks:[],sessions:[],position:0,activeTimer:null,theme:'dark',appName:'Meu Ciclo'};
 let editingBlock=null, editingSession=null, pendingResolve=null, timerInterval=null;
 const defaultBlocks=[
@@ -23,8 +23,69 @@ function uid(){return crypto.randomUUID?crypto.randomUUID():Date.now().toString(
 function openDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open(DB_NAME,DB_VERSION);req.onupgradeneeded=()=>{const d=req.result;d.createObjectStore('data',{keyPath:'key'})};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)})}
 function dbGet(key){return new Promise((res,rej)=>{const r=db.transaction('data').objectStore('data').get(key);r.onsuccess=()=>res(r.result?.value);r.onerror=()=>rej(r.error)})}
 function dbSet(key,value){return new Promise((res,rej)=>{const tx=db.transaction('data','readwrite');tx.objectStore('data').put({key,value});tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error)})}
-async function save(){await Promise.all(Object.entries(state).map(([k,v])=>dbSet(k,v)))}
-async function load(){for(const k of Object.keys(state)){const v=await dbGet(k);if(v!==undefined)state[k]=v}if(!state.blocks.length)state.blocks=defaultBlocks;state.position=Math.max(0,Math.min(state.position,state.blocks.length-1));applyTheme();renderAll()}
+async function save(){
+ await Promise.all(Object.entries(state).map(([k,v])=>dbSet(k,v)));
+ localDataExists=true;
+ if(currentUser&&cloudReady)queueCloudSave();
+}
+async function load(){
+ for(const k of Object.keys(state)){const v=await dbGet(k);if(v!==undefined){state[k]=v;localDataExists=true}}
+ if(!state.blocks.length)state.blocks=defaultBlocks;
+ state.position=Math.max(0,Math.min(state.position,state.blocks.length-1));
+ applyTheme();renderAll();
+}
+function cloudState(){
+ return JSON.parse(JSON.stringify(state));
+}
+function mergeCloudState(remote,local){
+ const merged={...remote,...local};
+ for(const key of ['blocks','sessions']){
+  const map=new Map();
+  for(const item of (remote[key]||[]))map.set(item.id,item);
+  for(const item of (local[key]||[]))map.set(item.id,item);
+  merged[key]=Array.from(map.values());
+ }
+ if(!merged.blocks.length)merged.blocks=defaultBlocks;
+ merged.position=Math.max(0,Math.min(Number(merged.position)||0,merged.blocks.length-1));
+ return merged;
+}
+function queueCloudSave(){
+ if(!currentUser||!cloudReady||!window.firebase)return;
+ const uid=currentUser.uid;
+ const snapshot=cloudState();
+ cloudWriteQueue=cloudWriteQueue.then(()=>firebase.firestore()
+  .collection('users').doc(uid).collection('data').doc('main')
+  .set({state:snapshot,updatedAt:firebase.firestore.FieldValue.serverTimestamp()}))
+  .catch(e=>{console.error('Falha ao sincronizar:',e);toast('Dados salvos neste aparelho, mas a sincronização falhou. Verifique a internet.')});
+}
+async function syncUserData(user){
+ cloudReady=false;
+ try{
+  const ref=firebase.firestore().collection('users').doc(user.uid).collection('data').doc('main');
+  const snap=await ref.get();
+  if(snap.exists&&snap.data()?.state){
+   const remote=snap.data().state;
+   state=localDataExists?mergeCloudState(remote,cloudState()):{...state,...remote};
+   if(!Array.isArray(state.blocks))state.blocks=defaultBlocks;
+   if(!Array.isArray(state.sessions))state.sessions=[];
+   state.position=Math.max(0,Math.min(Number(state.position)||0,state.blocks.length-1));
+   await Promise.all(Object.entries(state).map(([k,v])=>dbSet(k,v)));
+   localDataExists=true;
+   applyTheme();renderAll();
+   cloudReady=true;
+   if(localDataExists)queueCloudSave();
+   toast('Seus dados foram sincronizados.');
+  }else{
+   await ref.set({state:cloudState(),updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
+   cloudReady=true;
+   toast('Backup na nuvem ativado para esta conta.');
+  }
+ }catch(e){
+  cloudReady=false;
+  console.error('Erro na sincronização com a nuvem:',e);
+  toast('Não foi possível sincronizar com a nuvem. Seus dados locais foram preservados.');
+ }
+}
 
 function authErrorMessage(error){
  const messages={
@@ -56,7 +117,12 @@ function setupFirebaseAuth(){
   if(!firebase.apps.length)firebase.initializeApp(firebaseConfig);
   firebaseAuth=firebase.auth();
   firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(e=>toast(authErrorMessage(e)));
-  firebaseAuth.onAuthStateChanged(user=>{currentUser=user;renderAccount()});
+  firebaseAuth.onAuthStateChanged(user=>{
+   currentUser=user;
+   cloudReady=false;
+   renderAccount();
+   if(user)syncUserData(user);
+  });
   firebaseAuth.getRedirectResult().then(result=>{
    if(result&&result.user)toast("Login com Google realizado.");
   }).catch(e=>toast(authErrorMessage(e)));
