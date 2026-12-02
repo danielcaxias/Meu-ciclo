@@ -9,7 +9,7 @@ const firebaseConfig={
  appId:"1:968876969490:web:0c4f4a2d6c7cdfc8dc52cb"
 };
 let firebaseAuth=null, currentUser=null, cloudReady=false, localDataExists=false, cloudWriteQueue=Promise.resolve();
-let activeStorageKey='guest', accountSwitchToken=0, accountSwitching=false;
+let activeStorageKey='guest', accountSwitchToken=0, accountSwitching=true;
 let db, state={blocks:[],sessions:[],deletedSessionIds:[],deletedBlockIds:[],blocksOrderUpdatedAt:0,goalsUpdatedAt:0,position:0,activeTimer:null,theme:'dark',appName:'Meu Ciclo',goals:{dailyMinutes:90,weeklyMinutes:540,dailyQuestions:30}};
 let editingBlock=null, editingSession=null, pendingResolve=null, timerInterval=null;
 const defaultBlocks=[
@@ -306,4 +306,4 @@ window.addEventListener('online',()=>{if(currentUser){toast('Conexão restabelec
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 // O início da sessão permanece salvo como timestamp. Não altere o cronômetro no beforeunload:
 // esse evento não garante a conclusão de gravações assíncronas e pode corromper o estado.
-(async()=>{try{db=await openDB();await loadLocal('guest',true);setupFirebaseAuth();}catch(e){alert('Não foi possível iniciar o armazenamento local. Use um navegador atualizado.')}})();
+(async()=>{try{db=await openDB();setupFirebaseAuth();}catch(e){console.error(e);accountSwitching=false;await loadLocal('guest',true);alert('Não foi possível iniciar a autenticação. O aplicativo abriu no modo local.')}})();
