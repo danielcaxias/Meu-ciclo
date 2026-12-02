@@ -9,7 +9,7 @@ const firebaseConfig={
  appId:"1:968876969490:web:0c4f4a2d6c7cdfc8dc52cb"
 };
 let firebaseAuth=null, currentUser=null, cloudReady=false, localDataExists=false, cloudWriteQueue=Promise.resolve();
-let db, state={blocks:[],sessions:[],position:0,activeTimer:null,theme:'dark',appName:'Meu Ciclo'};
+let db, state={blocks:[],sessions:[],position:0,activeTimer:null,theme:'dark',appName:'Meu Ciclo',goals:{dailyMinutes:90,weeklyMinutes:540,dailyQuestions:30}};
 let editingBlock=null, editingSession=null, pendingResolve=null, timerInterval=null;
 const defaultBlocks=[
  {id:uid(),name:'Matemática',color:'#8ea4ff',duration:60},
@@ -36,6 +36,8 @@ async function load(){
    if(k==='blocks'||k==='sessions')localDataExists=true;
   }
  }
+ if(!Array.isArray(state.goals))state.goals={dailyMinutes:90,weeklyMinutes:540,dailyQuestions:30};
+ state.goals={dailyMinutes:90,weeklyMinutes:540,dailyQuestions:30,...state.goals};
  if(!state.blocks.length)state.blocks=defaultBlocks;
  state.position=Math.max(0,Math.min(state.position,state.blocks.length-1));
  applyTheme();renderAll();
@@ -59,7 +61,7 @@ async function queueCloudSave(){
  if(!currentUser||!cloudReady||!window.firebase)return;
  const uid=currentUser.uid;
  const snapshot=cloudState();
- cloudWriteQueue=cloudWriteQueue.then(()=>firebase.firestore()
+ cloudWriteQueue=cloudWriteQueue.catch(()=>{}).then(()=>firebase.firestore()
   .collection('users').doc(uid).collection('data').doc('main')
   .set({state:snapshot,updatedAt:firebase.firestore.FieldValue.serverTimestamp()}));
  try{
@@ -83,6 +85,7 @@ async function syncUserData(user){
    state=localDataExists?mergeCloudState(remote,local):{...state,...remote};
    if(!Array.isArray(state.blocks))state.blocks=defaultBlocks;
    if(!Array.isArray(state.sessions))state.sessions=[];
+   state.goals={dailyMinutes:90,weeklyMinutes:540,dailyQuestions:30,...(state.goals||{})};
    state.position=Math.max(0,Math.min(Number(state.position)||0,state.blocks.length-1));
    await Promise.all(Object.entries(state).map(([k,v])=>dbSet(k,v)));
    localDataExists=true;
@@ -119,14 +122,14 @@ function authErrorMessage(error){
  return messages[error.code]||"Não foi possível autenticar. "+(error.message||"Tente novamente.");
 }
 function renderAccount(){
- const status=$('accountStatus'),fields=$('authFields'),logout=$('logoutBtn');
+ const status=$('accountStatus'),fields=$('authFields'),logout=$('logoutBtn'),sync=$('syncNowBtn');
  if(!status||!fields||!logout)return;
  if(currentUser){
   status.textContent="Conectado como "+(currentUser.displayName||currentUser.email||"conta Google");
-  fields.classList.add('hidden');logout.classList.remove('hidden');
+  fields.classList.add('hidden');logout.classList.remove('hidden');if(sync)sync.classList.remove('hidden');
  }else{
   status.textContent="Você ainda não entrou em uma conta.";
-  fields.classList.remove('hidden');logout.classList.add('hidden');
+  fields.classList.remove('hidden');logout.classList.add('hidden');if(sync)sync.classList.add('hidden');
  }
 }
 function setupFirebaseAuth(){
@@ -186,6 +189,7 @@ function setupFirebaseAuth(){
    finally{$('registerBtn').disabled=false}
   };
   $('logoutBtn').onclick=async()=>{try{await firebaseAuth.signOut();toast("Você saiu da conta.")}catch(e){toast(authErrorMessage(e))}};
+  $('syncNowBtn').onclick=()=>{if(!currentUser){toast('Entre na sua conta primeiro.');return}syncUserData(currentUser)};
  }catch(e){$('accountStatus').textContent="Erro ao iniciar o Firebase. Verifique a configuração."}
 }
 
@@ -197,11 +201,23 @@ function sameMonth(a,b){return a.getFullYear()===b.getFullYear()&&a.getMonth()==
 function currentBlock(){return state.blocks[state.position]||null}
 function navigate(name){document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id===`view-${name}`));document.querySelectorAll('.nav-item').forEach(v=>v.classList.toggle('active',v.dataset.nav===name));if(name==='stats')renderStats();if(name==='history')renderHistory();if(name==='cycle')renderCycle()}
 document.querySelectorAll('[data-nav]').forEach(b=>b.addEventListener('click',()=>navigate(b.dataset.nav)));
+function renderGoals(){
+ const today=new Date(),todayKey=dateKey(today);
+ const day=state.sessions.filter(s=>dateKey(s.date)===todayKey);
+ const daySeconds=day.reduce((a,s)=>a+(Number(s.seconds)||0),0);
+ const dayQuestions=day.reduce((a,s)=>a+(Number(s.questions)||0),0);
+ const start=new Date(today);start.setDate(today.getDate()-((today.getDay()+6)%7));start.setHours(0,0,0,0);
+ const weekSeconds=state.sessions.filter(s=>new Date(s.date)>=start).reduce((a,s)=>a+(Number(s.seconds)||0),0);
+ const g=state.goals||{dailyMinutes:90,weeklyMinutes:540,dailyQuestions:30};
+ const vals=[{text:'dailyGoalText',bar:'dailyGoalBar',v:daySeconds/60,target:g.dailyMinutes,suffix:' min'},{text:'weeklyGoalText',bar:'weeklyGoalBar',v:weekSeconds/60,target:g.weeklyMinutes,suffix:' min'},{text:'dailyQuestionsText',bar:'dailyQuestionsBar',v:dayQuestions,target:g.dailyQuestions,suffix:''}];
+ vals.forEach(x=>{const el=$(x.text),bar=$(x.bar);if(!el||!bar)return;el.textContent=Math.floor(x.v)+' / '+x.target+x.suffix;bar.style.width=Math.min(100,x.v/Math.max(1,x.target)*100)+'%';});
+ $('goalDailyMinutes').value=g.dailyMinutes;$('goalWeeklyMinutes').value=g.weeklyMinutes;$('goalDailyQuestions').value=g.dailyQuestions;
+}
 function renderHome(){const b=currentBlock();$('nextSubject').textContent=b?.name||'Adicione uma matéria';$('nextDuration').textContent=b?`${b.duration} min planejados`:'—';$('cyclePosition').textContent=state.blocks.length?`Bloco ${state.position+1}`:'Ciclo vazio';$('cycleCount').textContent=`de ${state.blocks.length} blocos`;$('nextDot').style.background=b?.color||'var(--accent)';$('startBtn').disabled=!b||(!state.activeTimer&&false);$('startBtn').textContent=state.activeTimer?(state.activeTimer.startedAt?'Ⅱ Pausar':'▶ Retomar'):'▶ Iniciar estudo';$('finishBtn').classList.toggle('hidden',!state.activeTimer);$('skipBtn').disabled=!state.blocks.length||!!state.activeTimer;
 $('timerDisplay').textContent=state.activeTimer?fmtTime((state.activeTimer.elapsed||0)+(state.activeTimer.startedAt?Math.floor((Date.now()-state.activeTimer.startedAt)/1000):0)): '00:00:00';
 $('sessionMetrics').classList.toggle('hidden',!state.activeTimer);if(state.activeTimer){$('sessionQuestionsLive').value=state.activeTimer.questions||0;$('sessionCorrectLive').value=state.activeTimer.correct||0}
 const today=new Date();const daySecs=state.sessions.filter(s=>dateKey(s.date)===dateKey(today)).reduce((a,s)=>a+s.seconds,0);const monthSecs=state.sessions.filter(s=>sameMonth(new Date(s.date),today)).reduce((a,s)=>a+s.seconds,0);$('todayTime').textContent=durationText(Math.round(daySecs/60));$('monthTime').textContent=(monthSecs/3600).toFixed(1)+' h';$('totalQuestions').textContent=state.sessions.reduce((a,s)=>a+(+s.questions||0),0);
-$('homeCycle').innerHTML=state.blocks.map((x,i)=>`<div class="cycle-row ${i===state.position?'current':''}"><span class="color-dot" style="background:${x.color}"></span><div class="row-main"><strong>${esc(x.name)}</strong><small>${x.duration} min ${i===state.position?'· Próximo':''}</small></div>${i===state.position?'<span class="pill">Agora</span>':''}</div>`).join('')||'<div class="empty">Adicione matérias ao seu ciclo.</div>'}
+renderGoals();$('homeCycle').innerHTML=state.blocks.map((x,i)=>`<div class="cycle-row ${i===state.position?'current':''}"><span class="color-dot" style="background:${x.color}"></span><div class="row-main"><strong>${esc(x.name)}</strong><small>${x.duration} min ${i===state.position?'· Próximo':''}</small></div>${i===state.position?'<span class="pill">Agora</span>':''}</div>`).join('')||'<div class="empty">Adicione matérias ao seu ciclo.</div>'}
 function renderCycle(){$('cycleList').innerHTML=state.blocks.map((b,i)=>`<div class="cycle-row ${i===state.position?'current':''}"><span class="color-dot" style="background:${b.color}"></span><div class="row-main"><strong>${esc(b.name)}</strong><small>${b.duration} min · Bloco ${i+1}</small></div><div class="row-actions"><button class="mini-btn" data-act="up" data-id="${b.id}" aria-label="Mover para cima">↑</button><button class="mini-btn" data-act="down" data-id="${b.id}" aria-label="Mover para baixo">↓</button><button class="mini-btn" data-act="edit" data-id="${b.id}" aria-label="Editar">✎</button></div></div>`).join('')||'<div class="empty">Seu ciclo está vazio. Adicione uma matéria.</div>'}
 function renderSubjectsSelects(){const opts=state.blocks.map(b=>`<option value="${b.id}">${esc(b.name)}</option>`).join('');$('sessionSubject').innerHTML=opts;$('historySubject').innerHTML='<option value="">Todas as matérias</option>'+[...new Set(state.blocks.map(b=>b.name))].map(n=>`<option>${esc(n)}</option>`).join('')}
 function renderHistory(){renderSubjectsSelects();const filter=$('historySubject').value,search=$('historySearch').value.toLowerCase();const list=[...state.sessions].sort((a,b)=>new Date(b.date)-new Date(a.date)).filter(s=>(!filter||s.subject===filter)&&(!search||(s.topic||'').toLowerCase().includes(search)));$('historyList').innerHTML=list.map(s=>`<div class="history-row"><span class="color-dot" style="background:${s.color||'#8ea4ff'}"></span><div class="row-main"><strong>${esc(s.subject)}</strong><p>${esc(s.topic||'Sem assunto informado')} · ${new Date(s.date).toLocaleDateString('pt-BR')} ${new Date(s.date).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</p><small class="muted">${s.questions||0} questões · ${s.correct||0} acertos${s.notes?' · '+esc(s.notes):''}</small></div><div class="row-actions"><span class="duration">${durationText(Math.round(s.seconds/60))}</span><button class="mini-btn" data-session-edit="${s.id}">✎</button><button class="mini-btn" data-session-delete="${s.id}">×</button></div></div>`).join('')||'<div class="empty">Nenhum registro encontrado. Finalize uma sessão ou adicione um registro manual.</div>'}
@@ -209,7 +225,7 @@ function getFilteredSessions(){const now=new Date(),period=$('statsPeriod').valu
 function renderStats(){const ss=getFilteredSessions(),secs=ss.reduce((a,s)=>a+s.seconds,0),q=ss.reduce((a,s)=>a+(+s.questions||0),0),c=ss.reduce((a,s)=>a+(+s.correct||0),0);$('statTime').textContent=(secs/3600).toFixed(1)+' h';$('statSessions').textContent=ss.length;$('statQuestions').textContent=q;$('statAccuracy').textContent=q?Math.round(c/q*100)+'%':'—';
 const by={};ss.forEach(s=>by[s.subject]=(by[s.subject]||0)+s.seconds);const max=Math.max(1,...Object.values(by));$('subjectBars').innerHTML=Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([n,v])=>`<div class="bar-line"><span>${esc(n)}</span><div class="bar-track"><div class="bar-fill" style="width:${v/max*100}%;background:${colorFor(n)}"></div></div><span class="bar-value">${(v/3600).toFixed(1)}h</span></div>`).join('')||'<div class="empty">Sem dados para este período.</div>';
 const days=[];for(let i=13;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);const k=dateKey(d);days.push({label:d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'}),v:state.sessions.filter(s=>dateKey(s.date)===k).reduce((a,s)=>a+s.seconds,0)})}const dmax=Math.max(1,...days.map(x=>x.v));$('dailyBars').innerHTML=days.map(x=>`<div class="day-col"><div class="day-stick" style="height:${Math.max(2,x.v/dmax*100)}%"></div><span>${x.label.slice(0,5)}</span></div>`).join('');
-const total=Object.values(by).reduce((a,v)=>a+v,0);$('distribution').innerHTML=Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([n,v])=>`<div class="dist-row"><span class="color-dot" style="background:${colorFor(n)}"></span><span>${esc(n)}</span><span>${total?Math.round(v/total*100):0}%</span></div>`).join('')||'<div class="empty">Sem dados para distribuir.</div>'}
+const accuracy={};ss.forEach(s=>{const n=s.subject;accuracy[n]??={q:0,c:0};accuracy[n].q+=Number(s.questions)||0;accuracy[n].c+=Number(s.correct)||0});$('subjectAccuracy').innerHTML=Object.entries(accuracy).filter(([,v])=>v.q>0).sort((a,b)=>(b[1].c/b[1].q)-(a[1].c/a[1].q)).map(([n,v])=>'<div class="bar-line"><span>'+esc(n)+'</span><div class="bar-track"><div class="bar-fill" style="width:'+(v.c/v.q*100)+'%;background:'+colorFor(n)+'"></div></div><span class="bar-value">'+Math.round(v.c/v.q*100)+'%</span></div>').join('')||'<div class="empty">Registre questões e acertos para ver a precisão por matéria.</div>';const total=Object.values(by).reduce((a,v)=>a+v,0);$('distribution').innerHTML=Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([n,v])=>`<div class="dist-row"><span class="color-dot" style="background:${colorFor(n)}"></span><span>${esc(n)}</span><span>${total?Math.round(v/total*100):0}%</span></div>`).join('')||'<div class="empty">Sem dados para distribuir.</div>'}
 function colorFor(name){return state.blocks.find(b=>b.name===name)?.color||'#8ea4ff'}
 function renderAll(){document.title=state.appName||'Meu Ciclo';$('appName').value=state.appName||'Meu Ciclo';renderHome();renderCycle();renderSubjectsSelects();renderHistory();renderStats();if(state.activeTimer)startTicker()}
 function startTicker(){clearInterval(timerInterval);timerInterval=setInterval(()=>{if(state.activeTimer){const t=state.activeTimer;const running=t.startedAt?Math.floor((Date.now()-t.startedAt)/1000):0;$('timerDisplay').textContent=fmtTime((t.elapsed||0)+running)}},500)}
@@ -241,12 +257,14 @@ function confirm(msg){$('confirmText').textContent=msg;$('confirmDialog').showMo
 $('confirmDialog').addEventListener('close',()=>{if(pendingResolve){pendingResolve($('confirmDialog').returnValue==='ok');pendingResolve=null}});
 $('themeBtn').onclick=async()=>{state.theme=state.theme==='dark'?'light':'dark';applyTheme();await save()};
 function applyTheme(){document.documentElement.classList.toggle('light',state.theme==='light');$('themeBtn').textContent=state.theme==='light'?'☀':'☾'}
+$('saveGoalsBtn').onclick=async()=>{const dailyMinutes=Number($('goalDailyMinutes').value),weeklyMinutes=Number($('goalWeeklyMinutes').value),dailyQuestions=Number($('goalDailyQuestions').value);if(!dailyMinutes||!weeklyMinutes||!dailyQuestions||dailyMinutes<1||weeklyMinutes<1||dailyQuestions<1){toast('Informe metas maiores que zero.');return}state.goals={dailyMinutes,weeklyMinutes,dailyQuestions};await save();renderAll();toast('Metas atualizadas')};
 $('saveNameBtn').onclick=async()=>{state.appName=$('appName').value.trim()||'Meu Ciclo';await save();renderAll();toast('Nome atualizado')};
 $('exportBtn').onclick=()=>{const blob=new Blob([JSON.stringify({app:'Meu Ciclo',version:1,exportedAt:new Date().toISOString(),state},null,2)],{type:'application/json'});download(blob,`meu-ciclo-backup-${dateKey(new Date())}.json`);toast('Backup exportado')};
 $('importFile').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{const data=JSON.parse(await file.text());const incoming=data.state||data;if(!Array.isArray(incoming.blocks)||!Array.isArray(incoming.sessions))throw Error('Formato inválido');if(!await confirm('Importar substituirá os dados atuais deste dispositivo. Deseja continuar?'))return;for(const k of Object.keys(state))if(incoming[k]!==undefined)state[k]=incoming[k];await save();renderAll();toast('Backup importado com sucesso')}catch(err){toast('Não foi possível importar: arquivo inválido')}e.target.value=''};
 $('csvBtn').onclick=()=>{const rows=[['Data','Matéria','Assunto','Tempo (segundos)','Questões','Acertos','Observações'],...state.sessions.map(s=>[s.date,s.subject,s.topic,s.seconds,s.questions,s.correct,s.notes])];const csv=rows.map(r=>r.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(';')).join('\n');download(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}),`meu-ciclo-sessoes-${dateKey(new Date())}.csv`)};
 function download(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+window.addEventListener('online',()=>{if(currentUser){toast('Conexão restabelecida. Sincronizando...');syncUserData(currentUser)}});
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 // O início da sessão permanece salvo como timestamp. Não altere o cronômetro no beforeunload:
 // esse evento não garante a conclusão de gravações assíncronas e pode corromper o estado.
