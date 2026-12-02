@@ -26,7 +26,7 @@ function dbSet(key,value){return new Promise((res,rej)=>{const tx=db.transaction
 async function save(){
  await Promise.all(Object.entries(state).map(([k,v])=>dbSet(k,v)));
  localDataExists=true;
- if(currentUser&&cloudReady)queueCloudSave();
+ if(currentUser&&cloudReady)queueCloudSave().catch(()=>{});
 }
 async function load(){
  for(const k of Object.keys(state)){
