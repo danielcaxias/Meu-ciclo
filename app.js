@@ -234,6 +234,7 @@ function setupFirebaseAuth(){
     const token=++accountSwitchToken;currentUser=user;cloudReady=false;accountSwitching=true;renderAccount();
     if(user)syncUserData(user,token);
     else{
+     document.querySelector('.app-shell')?.classList.remove('app-ready');
      $('welcomeStatus').textContent='Entre na sua conta para sincronizar seus estudos ou continue como convidado.';
      $('welcomeScreen')?.classList.remove('hidden');
     }
