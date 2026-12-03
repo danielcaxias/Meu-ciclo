@@ -30,10 +30,8 @@ service cloud.firestore {
           && request.resource.data.state.blocksOrderUpdatedAt is number
           && request.resource.data.state.goalsUpdatedAt is number
           && request.resource.data.state.position is int
-          && request.resource.data.state.activeTimer == null
-             || (
-               request.resource.data.state.activeTimer is map
-             )
+          && (request.resource.data.state.activeTimer == null
+              || request.resource.data.state.activeTimer is map)
           && request.resource.data.state.theme in ['dark', 'light']
           && request.resource.data.state.appName is string
           && request.resource.data.state.appName.size() <= 30
