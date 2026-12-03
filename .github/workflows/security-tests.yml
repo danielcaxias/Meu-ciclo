@@ -13,6 +13,7 @@ jobs:
         with:
           node-version: 20
       - run: node --check app.js
+      - run: node --check functions/index.js && node --check functions/state.js && node --check functions/initialize-capacity.js
       - run: npm install
         working-directory: functions
       - run: npm test
