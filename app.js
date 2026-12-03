@@ -265,9 +265,9 @@ function renderGoals(){
 function renderHome(){
  const b=currentBlock();
  $('nextSubject').textContent=b?.name||'Adicione uma matéria';
- $('nextDuration').textContent=b?\x60\x24{safeNumber(b.duration,1,60,60)} min planejados\x60:'—';
- $('cyclePosition').textContent=state.blocks.length?\x60Bloco \x24{state.position+1}\x60:'Ciclo vazio';
- $('cycleCount').textContent=\x60de \x24{state.blocks.length} blocos\x60;
+ $('nextDuration').textContent=b?`${safeNumber(b.duration,1,60,60)} min planejados`:'—';
+ $('cyclePosition').textContent=state.blocks.length?`Bloco ${state.position+1}`:'Ciclo vazio';
+ $('cycleCount').textContent=`de ${state.blocks.length} blocos`;
  $('nextDot').style.background=safeColor(b?.color);
  $('startBtn').disabled=!b;
  $('startBtn').textContent=state.activeTimer?(state.activeTimer.startedAt?'Ⅱ Pausar':'▶ Retomar'):'▶ Iniciar estudo';
@@ -283,20 +283,20 @@ function renderHome(){
  $('monthTime').textContent=(monthSecs/3600).toFixed(1)+' h';
  $('totalQuestions').textContent=state.sessions.reduce((a,x)=>a+(Number(x.questions)||0),0);
  renderGoals();
- $('homeCycle').innerHTML=state.blocks.map((x,i)=>\x60<div class="cycle-row \x24{i===state.position?'current':''}"><span class="color-dot" style="background:\x24{safeColor(x.color)}"></span><div class="row-main"><strong>\x24{esc(x.name)}</strong><small>\x24{safeNumber(x.duration,1,60,60)} min \x24{i===state.position?'· Próximo':''}</small></div>\x24{i===state.position?'<span class="pill">Agora</span>':''}</div>\x60).join('')||'<div class="empty">Adicione matérias ao seu ciclo.</div>';
+ $('homeCycle').innerHTML=state.blocks.map((x,i)=>`<div class="cycle-row ${i===state.position?'current':''}"><span class="color-dot" style="background:${safeColor(x.color)}"></span><div class="row-main"><strong>${esc(x.name)}</strong><small>${safeNumber(x.duration,1,60,60)} min ${i===state.position?'· Próximo':''}</small></div>${i===state.position?'<span class="pill">Agora</span>':''}</div>`).join('')||'<div class="empty">Adicione matérias ao seu ciclo.</div>';
 }
 function renderCycle(){
- $('cycleList').innerHTML=state.blocks.map((b,i)=>\x60<div class="cycle-row \x24{i===state.position?'current':''}"><span class="color-dot" style="background:\x24{safeColor(b.color)}"></span><div class="row-main"><strong>\x24{esc(b.name)}</strong><small>\x24{safeNumber(b.duration,1,60,60)} min · Bloco \x24{i+1}</small></div><div class="row-actions"><button class="mini-btn" data-act="up" data-id="\x24{esc(b.id)}" aria-label="Mover para cima">↑</button><button class="mini-btn" data-act="down" data-id="\x24{esc(b.id)}" aria-label="Mover para baixo">↓</button><button class="mini-btn" data-act="edit" data-id="\x24{esc(b.id)}" aria-label="Editar">✎</button></div></div>\x60).join('')||'<div class="empty">Seu ciclo está vazio. Adicione matérias.</div>';
+ $('cycleList').innerHTML=state.blocks.map((b,i)=>`<div class="cycle-row ${i===state.position?'current':''}"><span class="color-dot" style="background:${safeColor(b.color)}"></span><div class="row-main"><strong>${esc(b.name)}</strong><small>${safeNumber(b.duration,1,60,60)} min · Bloco ${i+1}</small></div><div class="row-actions"><button class="mini-btn" data-act="up" data-id="${esc(b.id)}" aria-label="Mover para cima">↑</button><button class="mini-btn" data-act="down" data-id="${esc(b.id)}" aria-label="Mover para baixo">↓</button><button class="mini-btn" data-act="edit" data-id="${esc(b.id)}" aria-label="Editar">✎</button></div></div>`).join('')||'<div class="empty">Seu ciclo está vazio. Adicione matérias.</div>';
 }
 function renderSubjectsSelects(){
- const opts=state.blocks.map(b=>\x60<option value="\x24{esc(b.id)}">\x24{esc(b.name)}</option>\x60).join('');
+ const opts=state.blocks.map(b=>`<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('');
  $('sessionSubject').innerHTML=opts;
- $('historySubject').innerHTML='<option value="">Todas as matérias</option>'+[...new Set(state.blocks.map(b=>b.name))].map(n=>\x60<option value="\x24{esc(n)}">\x24{esc(n)}</option>\x60).join('');
+ $('historySubject').innerHTML='<option value="">Todas as matérias</option>'+[...new Set(state.blocks.map(b=>b.name))].map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('');
 }
 function renderHistory(){
  const filter=$('historySubject').value,search=$('historySearch').value.toLowerCase();
  const list=[...state.sessions].sort((a,b)=>new Date(b.date)-new Date(a.date)).filter(x=>(!filter||x.subject===filter)&&(!search||(x.topic||'').toLowerCase().includes(search)));
- $('historyList').innerHTML=list.map(x=>\x60<div class="history-row"><span class="color-dot" style="background:\x24{safeColor(x.color)}"></span><div class="row-main"><strong>\x24{esc(x.subject)}</strong><p>\x24{esc(x.topic||'Sem assunto informado')} · \x24{new Date(x.date).toLocaleDateString('pt-BR')} \x24{new Date(x.date).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</p><small class="muted">\x24{safeNumber(x.questions,0,1000,0)} questões · \x24{safeNumber(x.correct,0,1000,0)} acertos\x24{x.notes?' · '+esc(x.notes):''}</small></div><div class="row-actions"><span class="duration">\x24{durationText(Math.round(x.seconds/60))}</span><button class="mini-btn" data-session-edit="\x24{esc(x.id)}" aria-label="Editar registro">✎</button><button class="mini-btn" data-session-delete="\x24{esc(x.id)}" aria-label="Excluir registro">×</button></div></div>\x60).join('')||'<div class="empty">Nenhum registro encontrado. Finalize uma sessão ou adicione um registro manual.</div>';
+ $('historyList').innerHTML=list.map(x=>`<div class="history-row"><span class="color-dot" style="background:${safeColor(x.color)}"></span><div class="row-main"><strong>${esc(x.subject)}</strong><p>${esc(x.topic||'Sem assunto informado')} · ${new Date(x.date).toLocaleDateString('pt-BR')} ${new Date(x.date).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</p><small class="muted">${safeNumber(x.questions,0,1000,0)} questões · ${safeNumber(x.correct,0,1000,0)} acertos${x.notes?' · '+esc(x.notes):''}</small></div><div class="row-actions"><span class="duration">${durationText(Math.round(x.seconds/60))}</span><button class="mini-btn" data-session-edit="${esc(x.id)}" aria-label="Editar registro">✎</button><button class="mini-btn" data-session-delete="${esc(x.id)}" aria-label="Excluir registro">×</button></div></div>`).join('')||'<div class="empty">Nenhum registro encontrado. Finalize uma sessão ou adicione um registro manual.</div>';
 }
 function getFilteredSessions(){const now=new Date(),period=$('statsPeriod').value;return state.sessions.filter(s=>{const d=new Date(s.date);if(period==='month')return sameMonth(d,now);if(period==='year')return d.getFullYear()===now.getFullYear();if(period==='week'){const start=new Date(now);start.setDate(now.getDate()-((now.getDay()+6)%7));start.setHours(0,0,0,0);return d>=start}return true})}
 function renderStats(){
@@ -304,14 +304,14 @@ function renderStats(){
  $('statTime').textContent=(secs/3600).toFixed(1)+' h';$('statSessions').textContent=ss.length;$('statQuestions').textContent=q;$('statAccuracy').textContent=q?Math.round(c/q*100)+'%':'—';
  const by=Object.create(null);ss.forEach(x=>by[x.subject]=(by[x.subject]||0)+x.seconds);
  const max=Math.max(1,...Object.values(by));
- $('subjectBars').innerHTML=Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([n,v])=>\x60<div class="bar-line"><span>\x24{esc(n)}</span><div class="bar-track"><div class="bar-fill" style="width:\x24{Math.max(0,Math.min(100,v/max*100))}%;background:\x24{colorFor(n)}"></div></div><span class="bar-value">\x24{(v/3600).toFixed(1)}h</span></div>\x60).join('')||'<div class="empty">Sem dados para este período.</div>';
+ $('subjectBars').innerHTML=Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([n,v])=>`<div class="bar-line"><span>${esc(n)}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.max(0,Math.min(100,v/max*100))}%;background:${colorFor(n)}"></div></div><span class="bar-value">${(v/3600).toFixed(1)}h</span></div>`).join('')||'<div class="empty">Sem dados para este período.</div>';
  const days=[];for(let i=13;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);const k=dateKey(d);days.push({label:d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'}),v:state.sessions.filter(x=>dateKey(x.date)===k).reduce((a,x)=>a+x.seconds,0)})}
  const dmax=Math.max(1,...days.map(x=>x.v));
- $('dailyBars').innerHTML=days.map(x=>\x60<div class="day-col"><div class="day-stick" style="height:\x24{Math.max(2,Math.min(100,x.v/dmax*100))}%"></div><span>\x24{x.label.slice(0,5)}</span></div>\x60).join('');
+ $('dailyBars').innerHTML=days.map(x=>`<div class="day-col"><div class="day-stick" style="height:${Math.max(2,Math.min(100,x.v/dmax*100))}%"></div><span>${x.label.slice(0,5)}</span></div>`).join('');
  const accuracy=Object.create(null);ss.forEach(x=>{const n=x.subject;accuracy[n]??={q:0,c:0};accuracy[n].q+=Number(x.questions)||0;accuracy[n].c+=Number(x.correct)||0});
- $('subjectAccuracy').innerHTML=Object.entries(accuracy).filter(([,v])=>v.q>0).sort((a,b)=>(b[1].c/b[1].q)-(a[1].c/a[1].q)).map(([n,v])=>\x60<div class="bar-line"><span>\x24{esc(n)}</span><div class="bar-track"><div class="bar-fill" style="width:\x24{Math.max(0,Math.min(100,v.c/v.q*100))}%;background:\x24{colorFor(n)}"></div></div><span class="bar-value">\x24{Math.round(v.c/v.q*100)}%</span></div>\x60).join('')||'<div class="empty">Registre questões e acertos para ver a precisão por matéria.</div>';
+ $('subjectAccuracy').innerHTML=Object.entries(accuracy).filter(([,v])=>v.q>0).sort((a,b)=>(b[1].c/b[1].q)-(a[1].c/a[1].q)).map(([n,v])=>`<div class="bar-line"><span>${esc(n)}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.max(0,Math.min(100,v.c/v.q*100))}%;background:${colorFor(n)}"></div></div><span class="bar-value">${Math.round(v.c/v.q*100)}%</span></div>`).join('')||'<div class="empty">Registre questões e acertos para ver a precisão por matéria.</div>';
  const total=Object.values(by).reduce((a,v)=>a+v,0);
- $('distribution').innerHTML=Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([n,v])=>\x60<div class="dist-row"><span class="color-dot" style="background:\x24{colorFor(n)}"></span><span>\x24{esc(n)}</span><span>\x24{total?Math.round(v/total*100):0}%</span></div>\x60).join('')||'<div class="empty">Sem dados para distribuir.</div>';
+ $('distribution').innerHTML=Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([n,v])=>`<div class="dist-row"><span class="color-dot" style="background:${colorFor(n)}"></span><span>${esc(n)}</span><span>${total?Math.round(v/total*100):0}%</span></div>`).join('')||'<div class="empty">Sem dados para distribuir.</div>';
 }
 function colorFor(name){return safeColor(state.blocks.find(b=>b.name===name)?.color)}
 function renderAll(){document.title=state.appName||'Meu Ciclo';$('appName').value=state.appName||'Meu Ciclo';renderHome();renderCycle();renderSubjectsSelects();renderHistory();renderStats();if(state.activeTimer)startTicker()}
