@@ -1,6 +1,6 @@
-# Meu Ciclo
+# Yatimana
 
-Aplicativo web instalável (PWA) para organizar estudos em um ciclo contínuo.
+Yatimana é um aplicativo web instalável (PWA) para organizar estudos em um ciclo contínuo.
 
 ## Funcionalidades
 
@@ -22,7 +22,7 @@ Aplicativo web instalável (PWA) para organizar estudos em um ciclo contínuo.
 
 ## Acesso
 
-[ abrir o Meu Ciclo ](https://danielcaxias.github.io/Meu-ciclo/)
+[ abrir o Yatimana ](https://danielcaxias.github.io/Yatimana/)
 
 ## Dados e backups
 
