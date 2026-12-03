@@ -43,7 +43,7 @@ async function loadLocal(owner,allowLegacy=false,token=null){
   if(token!==null&&token!==accountSwitchToken)return false;
   if(v!==undefined){loaded[k]=v;hasData=true;}
  }
- if(!Array.isArray(loaded.goals))loaded.goals={dailyMinutes:90,weeklyMinutes:540,dailyQuestions:30};
+ if(!loaded.goals||typeof loaded.goals!=='object'||Array.isArray(loaded.goals))loaded.goals={dailyMinutes:90,weeklyMinutes:540,dailyQuestions:30};
  loaded.goals={dailyMinutes:90,weeklyMinutes:540,dailyQuestions:30,...loaded.goals};
  if(!Array.isArray(loaded.deletedSessionIds))loaded.deletedSessionIds=[];
  if(!Array.isArray(loaded.deletedBlockIds))loaded.deletedBlockIds=[];
