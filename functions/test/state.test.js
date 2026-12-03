@@ -10,3 +10,5 @@ test("merge retains newer remote records",()=>{const remote=fixture(),local=fixt
 test("measures UTF-8 payload and enforces document budget",()=>{const s=fixture();assert.ok(estimateBytes(s)>0);assert.ok(validateAndMeasure(s)<850*1024);});
 
 test("normalizes legacy timestamps without discarding records",()=>{const s=fixture();delete s.sessions[0].updatedAt;delete s.blocks[0].updatedAt;const normalized=normalizeLegacyState(s);assert.ok(normalized.sessions[0].updatedAt>0);assert.equal(normalized.blocks[0].updatedAt,0);assert.equal(normalized.sessions.length,1);});
+
+test("rejects unexpected nested fields",()=>{const s=fixture();s.sessions[0].unexpected="injected";assert.throws(()=>validateState(s),/campos ausentes ou inesperados/);});
