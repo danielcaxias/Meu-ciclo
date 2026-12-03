@@ -31,12 +31,17 @@ Não publique/registre o bloqueio antes de executar a migração. O script consu
 
 Nunca envie a chave JSON ao GitHub, ao ChatGPT ou ao frontend.
 
-## Publicação
+## Publicação — ordem segura
 
-Na raiz do repositório, com Firebase CLI autenticado no projeto correto:
-`firebase deploy --only functions`
+Não aplique tudo de uma vez: o cliente antigo grava diretamente no Firestore, enquanto esta versão nova grava pela callable.
 
-O deploy não registra automaticamente o blocking trigger. No console do Identity Platform, em Settings > Triggers, associe `beforeUserCreated` à opção **Before create**. Não associe a **Before sign in**.
+1. Na raiz do repositório, autentique o Firebase CLI e confirme que o projeto selecionado é `meu-ciclo-efe3b`.
+2. Em `functions/`, execute `npm install`; depois, na raiz, execute `firebase deploy --only functions`. Isso disponibiliza a callable antes de o site passar a chamá-la.
+3. Atualize/publica o cliente da branch de segurança no GitHub Pages. O cache do service worker foi versionado para forçar a atualização do JavaScript.
+4. Depois que o cliente novo estiver publicado, execute `firebase deploy --only firestore:rules`. As regras passam a negar escritas diretas do navegador; somente o Admin SDK da callable pode gravar.
+5. Só então, se o limite de contas for desejado imediatamente, registre `beforeUserCreated` como gatilho **Before create** em Identity Platform > Settings > Triggers. Não associe a **Before sign in**.
+
+O deploy das funções não registra automaticamente o blocking trigger. Não o habilite antes de executar a inicialização da contagem. Se App Check ainda não estiver entregando tokens válidos ao cliente web, a callable recusará sincronizações; teste primeiro com uma conta e um dispositivo.
 
 ## Testes
 
