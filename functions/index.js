@@ -20,7 +20,7 @@ exports.saveUserState = functions.region("us-central1").https.onCall(async (data
   try {
     const result=await db.runTransaction(async tx=>{
       const snap=await tx.get(ref);
-      const remote=snap.exists?(snap.data()?.state||{}):{};
+      const remote=snap.exists?normalizeLegacyState(snap.data()?.state||{}):{};
       const merged=snap.exists?mergeCloudState(remote,incoming):incoming;
       validateAndMeasure(merged);
       tx.set(ref,{state:merged,updatedAt:admin.firestore.FieldValue.serverTimestamp()});
@@ -60,8 +60,9 @@ exports.beforeUserCreated = v1.auth.user().beforeCreate(async (user) => {
 // Confirma a reserva como conta permanente. A contagem não muda.
 exports.confirmAccountReservation = v1.auth.user().onCreate(async user=>{
   await db.runTransaction(async tx=>{
-    const reservation=await tx.get(RESERVATIONS.doc(user.uid));
-    const member=await tx.get(MEMBERS.doc(user.uid));
+    const [reservation,member,cap]=await Promise.all([
+      tx.get(RESERVATIONS.doc(user.uid)),tx.get(MEMBERS.doc(user.uid)),tx.get(CAPACITY_REF)
+    ]);
     if(member.exists) return;
     if(reservation.exists) {
       tx.create(MEMBERS.doc(user.uid),{uid:user.uid,createdAt:reservation.data().createdAt});
@@ -70,7 +71,6 @@ exports.confirmAccountReservation = v1.auth.user().onCreate(async user=>{
       // Contas criadas diretamente pelo Admin SDK não passam pelo beforeCreate.
       // Mantém a contagem correta, embora a criação administrativa não seja bloqueável.
       tx.create(MEMBERS.doc(user.uid),{uid:user.uid,createdAt:Date.now(),createdByAdmin:true});
-      const cap=await tx.get(CAPACITY_REF);
       if(cap.exists) tx.update(CAPACITY_REF,{count:(cap.data().count||0)+1,updatedAt:admin.firestore.FieldValue.serverTimestamp()});
     }
   });
