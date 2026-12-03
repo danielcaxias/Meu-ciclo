@@ -262,20 +262,58 @@ function renderGoals(){
  vals.forEach(x=>{const el=$(x.text),bar=$(x.bar);if(!el||!bar)return;el.textContent=Math.floor(x.v)+' / '+x.target+x.suffix;bar.style.width=Math.min(100,x.v/Math.max(1,x.target)*100)+'%';});
  $('goalDailyMinutes').value=g.dailyMinutes;$('goalWeeklyMinutes').value=g.weeklyMinutes;$('goalDailyQuestions').value=g.dailyQuestions;
 }
-function renderHome(){const b=currentBlock();$('nextSubject').textContent=b?.name||'Adicione uma matéria';$('nextDuration').textContent=b?`${b.duration} min planejados`:'—';$('cyclePosition').textContent=state.blocks.length?`Bloco ${state.position+1}`:'Ciclo vazio';$('cycleCount').textContent=`de ${state.blocks.length} blocos`;$('nextDot').style.background=b?.color||'var(--accent)';$('startBtn').disabled=!b||(!state.activeTimer&&false);$('startBtn').textContent=state.activeTimer?(state.activeTimer.startedAt?'Ⅱ Pausar':'▶ Retomar'):'▶ Iniciar estudo';$('finishBtn').classList.toggle('hidden',!state.activeTimer);$('skipBtn').disabled=!state.blocks.length||!!state.activeTimer;
-$('timerDisplay').textContent=state.activeTimer?fmtTime((state.activeTimer.elapsed||0)+(state.activeTimer.startedAt?Math.floor((Date.now()-state.activeTimer.startedAt)/1000):0)): '00:00:00';
-$('sessionMetrics').classList.toggle('hidden',!state.activeTimer);if(state.activeTimer){$('sessionQuestionsLive').value=state.activeTimer.questions||0;$('sessionCorrectLive').value=state.activeTimer.correct||0}
-const today=new Date();const daySecs=state.sessions.filter(s=>dateKey(s.date)===dateKey(today)).reduce((a,s)=>a+s.seconds,0);const monthSecs=state.sessions.filter(s=>sameMonth(new Date(s.date),today)).reduce((a,s)=>a+s.seconds,0);$('todayTime').textContent=durationText(Math.round(daySecs/60));$('monthTime').textContent=(monthSecs/3600).toFixed(1)+' h';$('totalQuestions').textContent=state.sessions.reduce((a,s)=>a+(+s.questions||0),0);
-renderGoals();$('homeCycle').innerHTML=state.blocks.map((x,i)=>`<div class="cycle-row ${i===state.position?'current':''}"><span class="color-dot" style="background:${x.color}"></span><div class="row-main"><strong>${esc(x.name)}</strong><small>${x.duration} min ${i===state.position?'· Próximo':''}</small></div>${i===state.position?'<span class="pill">Agora</span>':''}</div>`).join('')||'<div class="empty">Adicione matérias ao seu ciclo.</div>'}
-function renderCycle(){$('cycleList').innerHTML=state.blocks.map((b,i)=>`<div class="cycle-row ${i===state.position?'current':''}"><span class="color-dot" style="background:${b.color}"></span><div class="row-main"><strong>${esc(b.name)}</strong><small>${b.duration} min · Bloco ${i+1}</small></div><div class="row-actions"><button class="mini-btn" data-act="up" data-id="${b.id}" aria-label="Mover para cima">↑</button><button class="mini-btn" data-act="down" data-id="${b.id}" aria-label="Mover para baixo">↓</button><button class="mini-btn" data-act="edit" data-id="${b.id}" aria-label="Editar">✎</button></div></div>`).join('')||'<div class="empty">Seu ciclo está vazio. Adicione uma matéria.</div>'}
-function renderSubjectsSelects(){const opts=state.blocks.map(b=>`<option value="${b.id}">${esc(b.name)}</option>`).join('');$('sessionSubject').innerHTML=opts;$('historySubject').innerHTML='<option value="">Todas as matérias</option>'+[...new Set(state.blocks.map(b=>b.name))].map(n=>`<option>${esc(n)}</option>`).join('')}
-function renderHistory(){renderSubjectsSelects();const filter=$('historySubject').value,search=$('historySearch').value.toLowerCase();const list=[...state.sessions].sort((a,b)=>new Date(b.date)-new Date(a.date)).filter(s=>(!filter||s.subject===filter)&&(!search||(s.topic||'').toLowerCase().includes(search)));$('historyList').innerHTML=list.map(s=>`<div class="history-row"><span class="color-dot" style="background:${s.color||'#8ea4ff'}"></span><div class="row-main"><strong>${esc(s.subject)}</strong><p>${esc(s.topic||'Sem assunto informado')} · ${new Date(s.date).toLocaleDateString('pt-BR')} ${new Date(s.date).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</p><small class="muted">${s.questions||0} questões · ${s.correct||0} acertos${s.notes?' · '+esc(s.notes):''}</small></div><div class="row-actions"><span class="duration">${durationText(Math.round(s.seconds/60))}</span><button class="mini-btn" data-session-edit="${s.id}">✎</button><button class="mini-btn" data-session-delete="${s.id}">×</button></div></div>`).join('')||'<div class="empty">Nenhum registro encontrado. Finalize uma sessão ou adicione um registro manual.</div>'}
+function renderHome(){
+ const b=currentBlock();
+ $('nextSubject').textContent=b?.name||'Adicione uma matéria';
+ $('nextDuration').textContent=b?\x60\x24{safeNumber(b.duration,1,60,60)} min planejados\x60:'—';
+ $('cyclePosition').textContent=state.blocks.length?\x60Bloco \x24{state.position+1}\x60:'Ciclo vazio';
+ $('cycleCount').textContent=\x60de \x24{state.blocks.length} blocos\x60;
+ $('nextDot').style.background=safeColor(b?.color);
+ $('startBtn').disabled=!b;
+ $('startBtn').textContent=state.activeTimer?(state.activeTimer.startedAt?'Ⅱ Pausar':'▶ Retomar'):'▶ Iniciar estudo';
+ $('finishBtn').classList.toggle('hidden',!state.activeTimer);
+ $('skipBtn').disabled=!state.blocks.length||!!state.activeTimer;
+ $('timerDisplay').textContent=state.activeTimer?fmtTime((state.activeTimer.elapsed||0)+(state.activeTimer.startedAt?Math.floor((Date.now()-state.activeTimer.startedAt)/1000):0)):'00:00:00';
+ $('sessionMetrics').classList.toggle('hidden',!state.activeTimer);
+ if(state.activeTimer){$('sessionQuestionsLive').value=state.activeTimer.questions||0;$('sessionCorrectLive').value=state.activeTimer.correct||0}
+ const today=new Date();
+ const daySecs=state.sessions.filter(x=>dateKey(x.date)===dateKey(today)).reduce((a,x)=>a+x.seconds,0);
+ const monthSecs=state.sessions.filter(x=>sameMonth(new Date(x.date),today)).reduce((a,x)=>a+x.seconds,0);
+ $('todayTime').textContent=durationText(Math.round(daySecs/60));
+ $('monthTime').textContent=(monthSecs/3600).toFixed(1)+' h';
+ $('totalQuestions').textContent=state.sessions.reduce((a,x)=>a+(Number(x.questions)||0),0);
+ renderGoals();
+ $('homeCycle').innerHTML=state.blocks.map((x,i)=>\x60<div class="cycle-row \x24{i===state.position?'current':''}"><span class="color-dot" style="background:\x24{safeColor(x.color)}"></span><div class="row-main"><strong>\x24{esc(x.name)}</strong><small>\x24{safeNumber(x.duration,1,60,60)} min \x24{i===state.position?'· Próximo':''}</small></div>\x24{i===state.position?'<span class="pill">Agora</span>':''}</div>\x60).join('')||'<div class="empty">Adicione matérias ao seu ciclo.</div>';
+}
+function renderCycle(){
+ $('cycleList').innerHTML=state.blocks.map((b,i)=>\x60<div class="cycle-row \x24{i===state.position?'current':''}"><span class="color-dot" style="background:\x24{safeColor(b.color)}"></span><div class="row-main"><strong>\x24{esc(b.name)}</strong><small>\x24{safeNumber(b.duration,1,60,60)} min · Bloco \x24{i+1}</small></div><div class="row-actions"><button class="mini-btn" data-act="up" data-id="\x24{esc(b.id)}" aria-label="Mover para cima">↑</button><button class="mini-btn" data-act="down" data-id="\x24{esc(b.id)}" aria-label="Mover para baixo">↓</button><button class="mini-btn" data-act="edit" data-id="\x24{esc(b.id)}" aria-label="Editar">✎</button></div></div>\x60).join('')||'<div class="empty">Seu ciclo está vazio. Adicione matérias.</div>';
+}
+function renderSubjectsSelects(){
+ const opts=state.blocks.map(b=>\x60<option value="\x24{esc(b.id)}">\x24{esc(b.name)}</option>\x60).join('');
+ $('sessionSubject').innerHTML=opts;
+ $('historySubject').innerHTML='<option value="">Todas as matérias</option>'+[...new Set(state.blocks.map(b=>b.name))].map(n=>\x60<option value="\x24{esc(n)}">\x24{esc(n)}</option>\x60).join('');
+}
+function renderHistory(){
+ const filter=$('historySubject').value,search=$('historySearch').value.toLowerCase();
+ const list=[...state.sessions].sort((a,b)=>new Date(b.date)-new Date(a.date)).filter(x=>(!filter||x.subject===filter)&&(!search||(x.topic||'').toLowerCase().includes(search)));
+ $('historyList').innerHTML=list.map(x=>\x60<div class="history-row"><span class="color-dot" style="background:\x24{safeColor(x.color)}"></span><div class="row-main"><strong>\x24{esc(x.subject)}</strong><p>\x24{esc(x.topic||'Sem assunto informado')} · \x24{new Date(x.date).toLocaleDateString('pt-BR')} \x24{new Date(x.date).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</p><small class="muted">\x24{safeNumber(x.questions,0,1000,0)} questões · \x24{safeNumber(x.correct,0,1000,0)} acertos\x24{x.notes?' · '+esc(x.notes):''}</small></div><div class="row-actions"><span class="duration">\x24{durationText(Math.round(x.seconds/60))}</span><button class="mini-btn" data-session-edit="\x24{esc(x.id)}" aria-label="Editar registro">✎</button><button class="mini-btn" data-session-delete="\x24{esc(x.id)}" aria-label="Excluir registro">×</button></div></div>\x60).join('')||'<div class="empty">Nenhum registro encontrado. Finalize uma sessão ou adicione um registro manual.</div>';
+}
 function getFilteredSessions(){const now=new Date(),period=$('statsPeriod').value;return state.sessions.filter(s=>{const d=new Date(s.date);if(period==='month')return sameMonth(d,now);if(period==='year')return d.getFullYear()===now.getFullYear();if(period==='week'){const start=new Date(now);start.setDate(now.getDate()-((now.getDay()+6)%7));start.setHours(0,0,0,0);return d>=start}return true})}
-function renderStats(){const ss=getFilteredSessions(),secs=ss.reduce((a,s)=>a+s.seconds,0),q=ss.reduce((a,s)=>a+(+s.questions||0),0),c=ss.reduce((a,s)=>a+(+s.correct||0),0);$('statTime').textContent=(secs/3600).toFixed(1)+' h';$('statSessions').textContent=ss.length;$('statQuestions').textContent=q;$('statAccuracy').textContent=q?Math.round(c/q*100)+'%':'—';
-const by={};ss.forEach(s=>by[s.subject]=(by[s.subject]||0)+s.seconds);const max=Math.max(1,...Object.values(by));$('subjectBars').innerHTML=Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([n,v])=>`<div class="bar-line"><span>${esc(n)}</span><div class="bar-track"><div class="bar-fill" style="width:${v/max*100}%;background:${colorFor(n)}"></div></div><span class="bar-value">${(v/3600).toFixed(1)}h</span></div>`).join('')||'<div class="empty">Sem dados para este período.</div>';
-const days=[];for(let i=13;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);const k=dateKey(d);days.push({label:d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'}),v:state.sessions.filter(s=>dateKey(s.date)===k).reduce((a,s)=>a+s.seconds,0)})}const dmax=Math.max(1,...days.map(x=>x.v));$('dailyBars').innerHTML=days.map(x=>`<div class="day-col"><div class="day-stick" style="height:${Math.max(2,x.v/dmax*100)}%"></div><span>${x.label.slice(0,5)}</span></div>`).join('');
-const accuracy={};ss.forEach(s=>{const n=s.subject;accuracy[n]??={q:0,c:0};accuracy[n].q+=Number(s.questions)||0;accuracy[n].c+=Number(s.correct)||0});$('subjectAccuracy').innerHTML=Object.entries(accuracy).filter(([,v])=>v.q>0).sort((a,b)=>(b[1].c/b[1].q)-(a[1].c/a[1].q)).map(([n,v])=>'<div class="bar-line"><span>'+esc(n)+'</span><div class="bar-track"><div class="bar-fill" style="width:'+(v.c/v.q*100)+'%;background:'+colorFor(n)+'"></div></div><span class="bar-value">'+Math.round(v.c/v.q*100)+'%</span></div>').join('')||'<div class="empty">Registre questões e acertos para ver a precisão por matéria.</div>';const total=Object.values(by).reduce((a,v)=>a+v,0);$('distribution').innerHTML=Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([n,v])=>`<div class="dist-row"><span class="color-dot" style="background:${colorFor(n)}"></span><span>${esc(n)}</span><span>${total?Math.round(v/total*100):0}%</span></div>`).join('')||'<div class="empty">Sem dados para distribuir.</div>'}
-function colorFor(name){return state.blocks.find(b=>b.name===name)?.color||'#8ea4ff'}
+function renderStats(){
+ const ss=getFilteredSessions(),secs=ss.reduce((a,x)=>a+x.seconds,0),q=ss.reduce((a,x)=>a+(Number(x.questions)||0),0),c=ss.reduce((a,x)=>a+(Number(x.correct)||0),0);
+ $('statTime').textContent=(secs/3600).toFixed(1)+' h';$('statSessions').textContent=ss.length;$('statQuestions').textContent=q;$('statAccuracy').textContent=q?Math.round(c/q*100)+'%':'—';
+ const by=Object.create(null);ss.forEach(x=>by[x.subject]=(by[x.subject]||0)+x.seconds);
+ const max=Math.max(1,...Object.values(by));
+ $('subjectBars').innerHTML=Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([n,v])=>\x60<div class="bar-line"><span>\x24{esc(n)}</span><div class="bar-track"><div class="bar-fill" style="width:\x24{Math.max(0,Math.min(100,v/max*100))}%;background:\x24{colorFor(n)}"></div></div><span class="bar-value">\x24{(v/3600).toFixed(1)}h</span></div>\x60).join('')||'<div class="empty">Sem dados para este período.</div>';
+ const days=[];for(let i=13;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);const k=dateKey(d);days.push({label:d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'}),v:state.sessions.filter(x=>dateKey(x.date)===k).reduce((a,x)=>a+x.seconds,0)})}
+ const dmax=Math.max(1,...days.map(x=>x.v));
+ $('dailyBars').innerHTML=days.map(x=>\x60<div class="day-col"><div class="day-stick" style="height:\x24{Math.max(2,Math.min(100,x.v/dmax*100))}%"></div><span>\x24{x.label.slice(0,5)}</span></div>\x60).join('');
+ const accuracy=Object.create(null);ss.forEach(x=>{const n=x.subject;accuracy[n]??={q:0,c:0};accuracy[n].q+=Number(x.questions)||0;accuracy[n].c+=Number(x.correct)||0});
+ $('subjectAccuracy').innerHTML=Object.entries(accuracy).filter(([,v])=>v.q>0).sort((a,b)=>(b[1].c/b[1].q)-(a[1].c/a[1].q)).map(([n,v])=>\x60<div class="bar-line"><span>\x24{esc(n)}</span><div class="bar-track"><div class="bar-fill" style="width:\x24{Math.max(0,Math.min(100,v.c/v.q*100))}%;background:\x24{colorFor(n)}"></div></div><span class="bar-value">\x24{Math.round(v.c/v.q*100)}%</span></div>\x60).join('')||'<div class="empty">Registre questões e acertos para ver a precisão por matéria.</div>';
+ const total=Object.values(by).reduce((a,v)=>a+v,0);
+ $('distribution').innerHTML=Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([n,v])=>\x60<div class="dist-row"><span class="color-dot" style="background:\x24{colorFor(n)}"></span><span>\x24{esc(n)}</span><span>\x24{total?Math.round(v/total*100):0}%</span></div>\x60).join('')||'<div class="empty">Sem dados para distribuir.</div>';
+}
+function colorFor(name){return safeColor(state.blocks.find(b=>b.name===name)?.color)}
 function renderAll(){document.title=state.appName||'Meu Ciclo';$('appName').value=state.appName||'Meu Ciclo';renderHome();renderCycle();renderSubjectsSelects();renderHistory();renderStats();if(state.activeTimer)startTicker()}
 function startTicker(){clearInterval(timerInterval);timerInterval=setInterval(()=>{if(state.activeTimer){const t=state.activeTimer;const running=t.startedAt?Math.floor((Date.now()-t.startedAt)/1000):0;$('timerDisplay').textContent=fmtTime((t.elapsed||0)+running)}},500)}
 function startSession(){if(!currentBlock())return;state.activeTimer={blockId:currentBlock().id,subject:currentBlock().name,color:currentBlock().color,startedAt:Date.now(),elapsed:0,questions:0,correct:0};save();renderHome();startTicker()}
@@ -309,10 +347,52 @@ function applyTheme(){document.documentElement.classList.toggle('light',state.th
 $('saveGoalsBtn').onclick=async()=>{const dailyMinutes=Number($('goalDailyMinutes').value),weeklyMinutes=Number($('goalWeeklyMinutes').value),dailyQuestions=Number($('goalDailyQuestions').value);if(!dailyMinutes||!weeklyMinutes||!dailyQuestions||dailyMinutes<1||weeklyMinutes<1||dailyQuestions<1){toast('Informe metas maiores que zero.');return}if(dailyMinutes<1||dailyMinutes>1440||weeklyMinutes<1||weeklyMinutes>10080||dailyQuestions<1||dailyQuestions>1000){toast('Limites: meta diária 1–1440 min, semanal 1–10080 min e questões 1–1000.');return}state.goals={dailyMinutes,weeklyMinutes,dailyQuestions};state.goalsUpdatedAt=Date.now();await save();renderAll();toast('Metas atualizadas')};
 $('saveNameBtn').onclick=async()=>{state.appName=$('appName').value.trim()||'Meu Ciclo';await save();renderAll();toast('Nome atualizado')};
 $('exportBtn').onclick=()=>{const blob=new Blob([JSON.stringify({app:'Meu Ciclo',version:1,exportedAt:new Date().toISOString(),state},null,2)],{type:'application/json'});download(blob,`meu-ciclo-backup-${dateKey(new Date())}.json`);toast('Backup exportado')};
-$('importFile').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{const data=JSON.parse(await file.text());const incoming=data.state||data;if(!Array.isArray(incoming.blocks)||!Array.isArray(incoming.sessions))throw Error('Formato inválido');if(!await confirm('Importar substituirá os dados atuais deste dispositivo. Deseja continuar?'))return;for(const k of Object.keys(state))if(incoming[k]!==undefined)state[k]=incoming[k];await save();renderAll();toast('Backup importado com sucesso')}catch(err){toast('Não foi possível importar: arquivo inválido')}e.target.value=''};
+function normalizeBackupState(raw){
+ if(!raw||typeof raw!=='object'||Array.isArray(raw)||!Array.isArray(raw.blocks)||!Array.isArray(raw.sessions))throw Error('Formato inválido');
+ const text=(v,max,label)=>{if(typeof v!=='string'||v.length>max)throw Error('Campo inválido: '+label);return v};
+ const id=v=>{if(!validRecordId(v))throw Error('Identificador inválido');return v};
+ const number=(v,min,max,label)=>{if(!Number.isInteger(v)||v<min||v>max)throw Error('Número inválido: '+label);return v};
+ const blocks=raw.blocks.map(b=>{
+  if(!b||typeof b!=='object'||Array.isArray(b))throw Error('Bloco inválido');
+  return {id:id(b.id),name:text(b.name,40,'matéria'),color:safeColor(b.color),duration:number(b.duration,1,60,'duração'),updatedAt:Number.isFinite(Number(b.updatedAt))?Number(b.updatedAt):0};
+ });
+ const sessions=raw.sessions.map(x=>{
+  if(!x||typeof x!=='object'||Array.isArray(x))throw Error('Sessão inválida');
+  const date=text(x.date,40,'data');if(!Number.isFinite(Date.parse(date)))throw Error('Data inválida');
+  const questions=number(x.questions??0,0,1000,'questões'),correct=number(x.correct??0,0,1000,'acertos');
+  if(correct>questions)throw Error('Acertos maiores que questões');
+  return {id:id(x.id),updatedAt:Number.isFinite(Number(x.updatedAt))?Number(x.updatedAt):Date.parse(date),subject:text(x.subject,40,'matéria da sessão'),color:safeColor(x.color),topic:text(x.topic??'',2000,'assunto'),seconds:number(x.seconds,1,86400,'duração da sessão'),questions,correct,notes:text(x.notes??'',4000,'observações'),date};
+ });
+ const tombstones=(items)=>{if(items===undefined)return [];if(!Array.isArray(items))throw Error('Exclusões inválidas');return items.map(x=>({id:id(x?.id),deletedAt:number(x?.deletedAt,0,Number.MAX_SAFE_INTEGER,'data de exclusão')}))};
+ const goals=raw.goals??{dailyMinutes:90,weeklyMinutes:540,dailyQuestions:30};
+ if(!goals||typeof goals!=='object'||Array.isArray(goals))throw Error('Metas inválidas');
+ const normalizedGoals={dailyMinutes:number(goals.dailyMinutes??90,1,1440,'meta diária'),weeklyMinutes:number(goals.weeklyMinutes??540,1,10080,'meta semanal'),dailyQuestions:number(goals.dailyQuestions??30,1,1000,'meta de questões')};
+ const active=raw.activeTimer;
+ let activeTimer=null;
+ if(active!==null&&active!==undefined){
+  if(typeof active!=='object'||Array.isArray(active))throw Error('Cronômetro inválido');
+  activeTimer={blockId:active.blockId==null?null:id(active.blockId),subject:text(active.subject??'',40,'matéria do cronômetro'),color:safeColor(active.color),startedAt:active.startedAt==null?null:number(active.startedAt,0,Number.MAX_SAFE_INTEGER,'início do cronômetro'),elapsed:number(active.elapsed??0,0,86400,'tempo acumulado'),questions:number(active.questions??0,0,1000,'questões do cronômetro'),correct:number(active.correct??0,0,1000,'acertos do cronômetro')};
+  if(activeTimer.correct>activeTimer.questions)throw Error('Acertos do cronômetro inválidos');
+ }
+ return {blocks,sessions,deletedSessionIds:tombstones(raw.deletedSessionIds),deletedBlockIds:tombstones(raw.deletedBlockIds),blocksOrderUpdatedAt:Number.isFinite(Number(raw.blocksOrderUpdatedAt))?Number(raw.blocksOrderUpdatedAt):0,goalsUpdatedAt:Number.isFinite(Number(raw.goalsUpdatedAt))?Number(raw.goalsUpdatedAt):0,position:blocks.length?Math.max(0,Math.min(number(raw.position??0,0,Number.MAX_SAFE_INTEGER,'posição'),blocks.length-1)):0,activeTimer,theme:raw.theme==='light'?'light':'dark',appName:typeof raw.appName==='string'?raw.appName.slice(0,30):'Meu Ciclo',goals:normalizedGoals};
+}
+$('importFile').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ try{
+  if(file.size>4*1024*1024)throw Error('Backup maior que 4 MB.');
+  const data=JSON.parse(await file.text()),incoming=normalizeBackupState(data.state||data);
+  if(!await confirm('Importar substituirá os dados atuais deste dispositivo. Deseja continuar?'))return;
+  state=incoming;await save();renderAll();toast('Backup importado com sucesso');
+ }catch(err){console.error('Falha ao importar backup:',err);toast(err.message==='Backup maior que 4 MB.'?err.message:'Backup inválido ou incompatível. Seus dados atuais foram preservados.')}
+ finally{e.target.value=''}
+};
 $('csvBtn').onclick=()=>{const rows=[['Data','Matéria','Assunto','Tempo (segundos)','Questões','Acertos','Observações'],...state.sessions.map(s=>[s.date,s.subject,s.topic,s.seconds,s.questions,s.correct,s.notes])];const csv=rows.map(r=>r.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(';')).join('\n');download(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}),`meu-ciclo-sessoes-${dateKey(new Date())}.csv`)};
 function download(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function safeColor(value){return typeof value==='string'&&/^#[0-9a-fA-F]{6}$/.test(value)?value:'#8ea4ff'}
+function safeNumber(value,min,max,fallback){const n=Number(value);return Number.isFinite(n)?Math.max(min,Math.min(max,n)):fallback}
+function validRecordId(value){return typeof value==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(value)}
+
 window.addEventListener('online',()=>{if(currentUser){toast('Conexão restabelecida. Sincronizando...');syncUserData(currentUser)}});
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 // O início da sessão permanece salvo como timestamp. Não altere o cronômetro no beforeunload:
