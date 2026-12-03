@@ -191,7 +191,8 @@ async function performGoogleLogin(btn){
  if(window.Capacitor?.isNativePlatform?.()){toast("O login Google no APK precisa da integração nativa.");return}
  btn.disabled=true;
  try{
-  await firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+  // A persistência já é configurada na inicialização. Não aguarde aqui:
+  // abrir o popup diretamente preserva a ativação do clique em navegadores móveis.
   const provider=new firebase.auth.GoogleAuthProvider();
   provider.setCustomParameters({prompt:"select_account"});
   // Usa popup primeiro em todos os navegadores. O redirect móvel estava
