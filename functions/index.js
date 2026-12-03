@@ -22,7 +22,7 @@ exports.saveUserState = functions.runWith({enforceAppCheck:true}).region("us-cen
     const result=await db.runTransaction(async tx=>{
       const snap=await tx.get(ref);
       const remote=snap.exists?normalizeLegacyState(snap.data()?.state||{}):{};
-      const merged=snap.exists?mergeCloudState(remote,incoming):incoming;
+      const merged=snap.exists?(data?.preferRemote===true?remote:mergeCloudState(remote,incoming)):incoming;
       validateAndMeasure(merged);
       tx.set(ref,{state:merged,updatedAt:admin.firestore.FieldValue.serverTimestamp()});
       return merged;
