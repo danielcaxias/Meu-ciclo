@@ -9,6 +9,7 @@ const ACCOUNT_LIMIT=100;
 const CAPACITY_REF=db.doc("system/accountCapacity");
 const MEMBERS=db.collection("system/accountCapacity/members");
 const RESERVATIONS=db.collection("system/accountCapacity/reservations");
+const DELETED=db.collection("system/accountCapacity/deleted");
 
 exports.saveUserState = functions.runWith({enforceAppCheck:true}).region("us-central1").https.onCall(async (data, context) => {
   if (!context.auth) throw new functions.https.HttpsError("unauthenticated","Entre na sua conta para sincronizar.");
@@ -60,10 +61,11 @@ exports.beforeUserCreated = v1.auth.user().beforeCreate(async (user) => {
 // Confirma a reserva como conta permanente. A contagem não muda.
 exports.confirmAccountReservation = v1.auth.user().onCreate(async user=>{
   await db.runTransaction(async tx=>{
-    const [reservation,member,cap]=await Promise.all([
-      tx.get(RESERVATIONS.doc(user.uid)),tx.get(MEMBERS.doc(user.uid)),tx.get(CAPACITY_REF)
+    const [reservation,member,cap,deleted]=await Promise.all([
+      tx.get(RESERVATIONS.doc(user.uid)),tx.get(MEMBERS.doc(user.uid)),tx.get(CAPACITY_REF),tx.get(DELETED.doc(user.uid))
     ]);
-    if(member.exists) return;
+    // Evita que um onCreate atrasado ressuscite uma vaga já liberada pelo onDelete.
+    if(deleted.exists || member.exists) return;
     if(reservation.exists) {
       tx.create(MEMBERS.doc(user.uid),{uid:user.uid,createdAt:reservation.data().createdAt});
       tx.delete(reservation.ref);
@@ -80,10 +82,15 @@ exports.confirmAccountReservation = v1.auth.user().onCreate(async user=>{
 exports.releaseDeletedAccount = v1.auth.user().onDelete(async user=>{
   await db.runTransaction(async tx=>{
     const memberRef=MEMBERS.doc(user.uid), reservationRef=RESERVATIONS.doc(user.uid);
-    const [member,reservation,cap]=await Promise.all([tx.get(memberRef),tx.get(reservationRef),tx.get(CAPACITY_REF)]);
-    if(!member.exists && !reservation.exists) return;
+    const deletedRef=DELETED.doc(user.uid);
+    const [member,reservation,cap,deleted]=await Promise.all([
+      tx.get(memberRef),tx.get(reservationRef),tx.get(CAPACITY_REF),tx.get(deletedRef)
+    ]);
+    if(deleted.exists) return;
     if(member.exists) tx.delete(memberRef);
     if(reservation.exists) tx.delete(reservationRef);
-    if(cap.exists) tx.update(CAPACITY_REF,{count:Math.max(0,(cap.data().count||0)-1),updatedAt:admin.firestore.FieldValue.serverTimestamp()});
+    if((member.exists || reservation.exists) && cap.exists)
+      tx.update(CAPACITY_REF,{count:Math.max(0,(cap.data().count||0)-1),updatedAt:admin.firestore.FieldValue.serverTimestamp()});
+    tx.create(deletedRef,{uid:user.uid,deletedAt:Date.now()});
   });
 });
