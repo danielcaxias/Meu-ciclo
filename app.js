@@ -351,7 +351,7 @@ function normalizeBackupState(raw){
  if(!raw||typeof raw!=='object'||Array.isArray(raw)||!Array.isArray(raw.blocks)||!Array.isArray(raw.sessions))throw Error('Formato inválido');
  const text=(v,max,label)=>{if(typeof v!=='string'||v.length>max)throw Error('Campo inválido: '+label);return v};
  const id=v=>{if(!validRecordId(v))throw Error('Identificador inválido');return v};
- const number=(v,min,max,label)=>{if(!Number.isInteger(v)||v<min||v>max)throw Error('Número inválido: '+label);return v};
+ const number=(v,min,max,label)=>{if(typeof v!=='number'||!Number.isFinite(v)||v<min||v>max)throw Error('Número inválido: '+label);return v};
  const blocks=raw.blocks.map(b=>{
   if(!b||typeof b!=='object'||Array.isArray(b))throw Error('Bloco inválido');
   return {id:id(b.id),name:text(b.name,40,'matéria'),color:safeColor(b.color),duration:number(b.duration,1,60,'duração'),updatedAt:Number.isFinite(Number(b.updatedAt))?Number(b.updatedAt):0};
@@ -361,7 +361,7 @@ function normalizeBackupState(raw){
   const date=text(x.date,40,'data');if(!Number.isFinite(Date.parse(date)))throw Error('Data inválida');
   const questions=number(x.questions??0,0,1000,'questões'),correct=number(x.correct??0,0,1000,'acertos');
   if(correct>questions)throw Error('Acertos maiores que questões');
-  return {id:id(x.id),updatedAt:Number.isFinite(Number(x.updatedAt))?Number(x.updatedAt):Date.parse(date),subject:text(x.subject,40,'matéria da sessão'),color:safeColor(x.color),topic:text(x.topic??'',2000,'assunto'),seconds:number(x.seconds,1,86400,'duração da sessão'),questions,correct,notes:text(x.notes??'',4000,'observações'),date};
+  return {id:id(x.id),updatedAt:Number.isFinite(Number(x.updatedAt))?Number(x.updatedAt):Date.parse(date),subject:text(x.subject,40,'matéria da sessão'),color:safeColor(x.color),topic:text(x.topic??'',10000,'assunto'),seconds:number(x.seconds,1,86400,'duração da sessão'),questions,correct,notes:text(x.notes??'',20000,'observações'),date};
  });
  const tombstones=(items)=>{if(items===undefined)return [];if(!Array.isArray(items))throw Error('Exclusões inválidas');return items.map(x=>({id:id(x?.id),deletedAt:number(x?.deletedAt,0,Number.MAX_SAFE_INTEGER,'data de exclusão')}))};
  const goals=raw.goals??{dailyMinutes:90,weeklyMinutes:540,dailyQuestions:30};
@@ -374,7 +374,7 @@ function normalizeBackupState(raw){
   activeTimer={blockId:active.blockId==null?null:id(active.blockId),subject:text(active.subject??'',40,'matéria do cronômetro'),color:safeColor(active.color),startedAt:active.startedAt==null?null:number(active.startedAt,0,Number.MAX_SAFE_INTEGER,'início do cronômetro'),elapsed:number(active.elapsed??0,0,Number.MAX_SAFE_INTEGER,'tempo acumulado'),questions:number(active.questions??0,0,1000,'questões do cronômetro'),correct:number(active.correct??0,0,1000,'acertos do cronômetro')};
   if(activeTimer.correct>activeTimer.questions)throw Error('Acertos do cronômetro inválidos');
  }
- return {blocks,sessions,deletedSessionIds:tombstones(raw.deletedSessionIds),deletedBlockIds:tombstones(raw.deletedBlockIds),blocksOrderUpdatedAt:Number.isFinite(Number(raw.blocksOrderUpdatedAt))?Number(raw.blocksOrderUpdatedAt):0,goalsUpdatedAt:Number.isFinite(Number(raw.goalsUpdatedAt))?Number(raw.goalsUpdatedAt):0,position:blocks.length?Math.max(0,Math.min(number(raw.position??0,0,Number.MAX_SAFE_INTEGER,'posição'),blocks.length-1)):0,activeTimer,theme:raw.theme==='light'?'light':'dark',appName:typeof raw.appName==='string'?raw.appName.slice(0,30):'Meu Ciclo',goals:normalizedGoals};
+ return {blocks,sessions,deletedSessionIds:tombstones(raw.deletedSessionIds),deletedBlockIds:tombstones(raw.deletedBlockIds),blocksOrderUpdatedAt:Number.isFinite(Number(raw.blocksOrderUpdatedAt))?Number(raw.blocksOrderUpdatedAt):0,goalsUpdatedAt:Number.isFinite(Number(raw.goalsUpdatedAt))?Number(raw.goalsUpdatedAt):0,position:blocks.length?Math.floor(Math.max(0,Math.min(number(raw.position??0,0,Number.MAX_SAFE_INTEGER,'posição'),blocks.length-1))):0,activeTimer,theme:raw.theme==='light'?'light':'dark',appName:typeof raw.appName==='string'?raw.appName.slice(0,30):'Meu Ciclo',goals:normalizedGoals};
 }
 $('importFile').onchange=async e=>{
  const file=e.target.files[0];if(!file)return;
