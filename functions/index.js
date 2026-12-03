@@ -1,5 +1,5 @@
-const functions = require("firebase-functions");
-const v1 = require("firebase-functions/v1");
+const functions = require("firebase-functions/v1");
+const v1 = functions;
 const admin = require("firebase-admin");
 const {validateAndMeasure,normalizeLegacyState,mergeCloudState} = require("./state");
 
@@ -10,7 +10,7 @@ const CAPACITY_REF=db.doc("system/accountCapacity");
 const MEMBERS=db.collection("system/accountCapacity/members");
 const RESERVATIONS=db.collection("system/accountCapacity/reservations");
 
-exports.saveUserState = functions.region("us-central1").runWith({enforceAppCheck:true}).https.onCall(async (data, context) => {
+exports.saveUserState = functions.runWith({enforceAppCheck:true}).region("us-central1").https.onCall(async (data, context) => {
   if (!context.auth) throw new functions.https.HttpsError("unauthenticated","Entre na sua conta para sincronizar.");
   const uid=context.auth.uid;
   let incoming;
