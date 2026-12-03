@@ -344,7 +344,7 @@ function confirm(msg){$('confirmText').textContent=msg;$('confirmDialog').showMo
 $('confirmDialog').addEventListener('close',()=>{if(pendingResolve){pendingResolve($('confirmDialog').returnValue==='ok');pendingResolve=null}});
 $('themeBtn').onclick=async()=>{state.theme=state.theme==='dark'?'light':'dark';applyTheme();await save()};
 function applyTheme(){document.documentElement.classList.toggle('light',state.theme==='light');$('themeBtn').textContent=state.theme==='light'?'☀':'☾'}
-$('saveGoalsBtn').onclick=async()=>{const dailyMinutes=Number($('goalDailyMinutes').value),weeklyMinutes=Number($('goalWeeklyMinutes').value),dailyQuestions=Number($('goalDailyQuestions').value);if(!dailyMinutes||!weeklyMinutes||!dailyQuestions||dailyMinutes<1||weeklyMinutes<1||dailyQuestions<1){toast('Informe metas maiores que zero.');return}if(dailyMinutes<1||dailyMinutes>1440||weeklyMinutes<1||weeklyMinutes>10080||dailyQuestions<1||dailyQuestions>1000){toast('Limites: meta diária 1–1440 min, semanal 1–10080 min e questões 1–1000.');return}state.goals={dailyMinutes,weeklyMinutes,dailyQuestions};state.goalsUpdatedAt=Date.now();await save();renderAll();toast('Metas atualizadas')};
+$('saveGoalsBtn').onclick=async()=>{const dailyMinutes=Number($('goalDailyMinutes').value),weeklyMinutes=Number($('goalWeeklyMinutes').value),dailyQuestions=Number($('goalDailyQuestions').value);if(![dailyMinutes,weeklyMinutes,dailyQuestions].every(Number.isInteger)){toast('As metas devem ser números inteiros.');return}if(!dailyMinutes||!weeklyMinutes||!dailyQuestions||dailyMinutes<1||weeklyMinutes<1||dailyQuestions<1){toast('Informe metas maiores que zero.');return}if(dailyMinutes<1||dailyMinutes>1440||weeklyMinutes<1||weeklyMinutes>10080||dailyQuestions<1||dailyQuestions>1000){toast('Limites: meta diária 1–1440 min, semanal 1–10080 min e questões 1–1000.');return}state.goals={dailyMinutes,weeklyMinutes,dailyQuestions};state.goalsUpdatedAt=Date.now();await save();renderAll();toast('Metas atualizadas')};
 $('saveNameBtn').onclick=async()=>{state.appName=$('appName').value.trim()||'Meu Ciclo';await save();renderAll();toast('Nome atualizado')};
 $('exportBtn').onclick=()=>{const blob=new Blob([JSON.stringify({app:'Meu Ciclo',version:1,exportedAt:new Date().toISOString(),state},null,2)],{type:'application/json'});download(blob,`meu-ciclo-backup-${dateKey(new Date())}.json`);toast('Backup exportado')};
 function normalizeBackupState(raw){
@@ -371,7 +371,7 @@ function normalizeBackupState(raw){
  let activeTimer=null;
  if(active!==null&&active!==undefined){
   if(typeof active!=='object'||Array.isArray(active))throw Error('Cronômetro inválido');
-  activeTimer={blockId:active.blockId==null?null:id(active.blockId),subject:text(active.subject??'',40,'matéria do cronômetro'),color:safeColor(active.color),startedAt:active.startedAt==null?null:number(active.startedAt,0,Number.MAX_SAFE_INTEGER,'início do cronômetro'),elapsed:number(active.elapsed??0,0,86400,'tempo acumulado'),questions:number(active.questions??0,0,1000,'questões do cronômetro'),correct:number(active.correct??0,0,1000,'acertos do cronômetro')};
+  activeTimer={blockId:active.blockId==null?null:id(active.blockId),subject:text(active.subject??'',40,'matéria do cronômetro'),color:safeColor(active.color),startedAt:active.startedAt==null?null:number(active.startedAt,0,Number.MAX_SAFE_INTEGER,'início do cronômetro'),elapsed:number(active.elapsed??0,0,Number.MAX_SAFE_INTEGER,'tempo acumulado'),questions:number(active.questions??0,0,1000,'questões do cronômetro'),correct:number(active.correct??0,0,1000,'acertos do cronômetro')};
   if(activeTimer.correct>activeTimer.questions)throw Error('Acertos do cronômetro inválidos');
  }
  return {blocks,sessions,deletedSessionIds:tombstones(raw.deletedSessionIds),deletedBlockIds:tombstones(raw.deletedBlockIds),blocksOrderUpdatedAt:Number.isFinite(Number(raw.blocksOrderUpdatedAt))?Number(raw.blocksOrderUpdatedAt):0,goalsUpdatedAt:Number.isFinite(Number(raw.goalsUpdatedAt))?Number(raw.goalsUpdatedAt):0,position:blocks.length?Math.max(0,Math.min(number(raw.position??0,0,Number.MAX_SAFE_INTEGER,'posição'),blocks.length-1)):0,activeTimer,theme:raw.theme==='light'?'light':'dark',appName:typeof raw.appName==='string'?raw.appName.slice(0,30):'Meu Ciclo',goals:normalizedGoals};
@@ -379,7 +379,7 @@ function normalizeBackupState(raw){
 $('importFile').onchange=async e=>{
  const file=e.target.files[0];if(!file)return;
  try{
-  if(file.size>4*1024*1024)throw Error('Backup maior que 4 MB.');
+  if(file.size>20*1024*1024)throw Error('Backup maior que 4 MB.');
   const data=JSON.parse(await file.text()),incoming=normalizeBackupState(data.state||data);
   if(!await confirm('Importar substituirá os dados atuais deste dispositivo. Deseja continuar?'))return;
   state=incoming;await save();renderAll();toast('Backup importado com sucesso');
