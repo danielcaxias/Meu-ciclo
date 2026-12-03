@@ -14,4 +14,6 @@ jobs:
           node-version: 20
       - run: node --check app.js
       - run: '! grep -q "httpsCallable\|firebase-functions" app.js index.html'
+      - run: npm install --no-audit --no-fund
+      - run: npx --yes firebase-tools@13.35.1 emulators:exec --only firestore "npm test"
       - run: git diff --check
