@@ -54,8 +54,9 @@ service cloud.firestore {
       }
 
       allow read: if isOwner();
-      allow create, update: if isOwner() && validPayload();
-      allow delete: if false;
+      // Escritas passam exclusivamente pela callable saveUserState (Admin SDK).
+      // O cliente mantém leitura apenas do próprio documento.
+      allow create, update, delete: if false;
     }
 
     // Nega acesso a qualquer outro documento, coleção ou subcoleção.
