@@ -194,12 +194,9 @@ async function performGoogleLogin(btn){
   await firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
   const provider=new firebase.auth.GoogleAuthProvider();
   provider.setCustomParameters({prompt:"select_account"});
-  // Em navegadores móveis, o redirect evita bloqueios e problemas de ciclo de vida do popup.
-  const mobileBrowser=window.matchMedia("(pointer: coarse)").matches||/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-  if(mobileBrowser){
-   await firebaseAuth.signInWithRedirect(provider);
-   return;
-  }
+  // Tenta popup primeiro em todos os navegadores. O fluxo redirect no celular
+  // estava levando o usuário ao handler do Firebase, onde ocorria "request action is invalid".
+  // Se o navegador bloquear o popup, usa redirect como alternativa.
   await firebaseAuth.signInWithPopup(provider);
   toast("Login com Google realizado.");
  }catch(e){
