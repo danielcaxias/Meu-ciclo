@@ -4,7 +4,8 @@
   "private": true,
   "description": "Aplicativo de gerenciamento de ciclo de estudos",
   "scripts": {
-    "build": "mkdir -p www && cp index.html styles.css app.js manifest.webmanifest icon.svg sw.js www/"
+    "build": "mkdir -p www && cp index.html styles.css app.js manifest.webmanifest icon.svg sw.js www/",
+    "check": "node --check app.js"
   },
   "dependencies": {
     "@capacitor/android": "^8.0.0",
