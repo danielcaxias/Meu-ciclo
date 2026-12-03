@@ -95,13 +95,33 @@ function mergeCloudState(remote={},local={}){
  merged.position=Math.max(0,Math.min(Number(merged.position)||0,merged.blocks.length-1));
  return merged;
 }
+function validateCloudPayload(payload){
+ if(!payload||typeof payload!=='object'||Array.isArray(payload))throw new Error('Estado de sincronização inválido.');
+ for(const key of ['blocks','sessions','deletedSessionIds','deletedBlockIds'])if(!Array.isArray(payload[key]))throw new Error('Lista inválida: '+key);
+ if(payload.blocks.length>500)throw new Error('O ciclo ultrapassou o limite seguro de 500 blocos.');
+ if(payload.sessions.length>5000)throw new Error('O histórico ultrapassou 5.000 sessões. Exporte um backup antes de continuar.');
+ if(payload.deletedSessionIds.length>5000||payload.deletedBlockIds.length>5000)throw new Error('A lista de exclusões ultrapassou o limite seguro. Seus dados não foram apagados; faça um backup e solicite uma revisão.');
+ const bytes=v=>new TextEncoder().encode(String(v??'')).length;
+ const checkId=(v,label)=>{if(typeof v!=='string'||!v.length||bytes(v)>128)throw new Error(label+' inválido.');};
+ for(const b of payload.blocks){if(!b||typeof b!=='object'||Array.isArray(b))throw new Error('Bloco inválido.');checkId(b.id,'ID do bloco');if(typeof b.name!=='string'||bytes(b.name)>160)throw new Error('Nome de matéria excede 160 bytes.');if(typeof b.color!=='string'||!/^#[0-9a-fA-F]{6}$/.test(b.color))throw new Error('Cor de bloco inválida.');if(!Number.isInteger(Number(b.duration))||Number(b.duration)<1||Number(b.duration)>60)throw new Error('Duração de bloco inválida.');}
+ for(const s of payload.sessions){if(!s||typeof s!=='object'||Array.isArray(s))throw new Error('Registro de estudo inválido.');checkId(s.id,'ID da sessão');for(const [key,max,label] of [['subject',160,'Matéria'],['topic',10000,'Assunto'],['notes',20000,'Observações'],['date',80,'Data']])if(s[key]!==undefined&&(typeof s[key]!=='string'||bytes(s[key])>max))throw new Error(label+' excede o limite permitido.');if(!Number.isFinite(Number(s.seconds))||Number(s.seconds)<0||Number(s.seconds)>86400)throw new Error('Duração de sessão inválida.');if(!Number.isInteger(Number(s.questions))||Number(s.questions)<0||Number(s.questions)>1000||!Number.isInteger(Number(s.correct))||Number(s.correct)<0||Number(s.correct)>Number(s.questions))throw new Error('Questões/acertos inválidos.');}
+ for(const key of ['deletedSessionIds','deletedBlockIds'])for(const item of payload[key]){if(!item||typeof item!=='object'||Array.isArray(item))throw new Error('Registro de exclusão inválido.');checkId(item.id,'ID excluído');if(!Number.isFinite(Number(item.deletedAt))||Number(item.deletedAt)<0)throw new Error('Data de exclusão inválida.');}
+ const encoded=new TextEncoder().encode(JSON.stringify({state:payload,updatedAt:{seconds:0,nanoseconds:0}})).length;
+ if(encoded>850*1024)throw new Error('O histórico está próximo do limite de armazenamento do Firestore. Exporte um backup; os dados locais foram preservados e nada foi apagado.');
+ return true;
+}
+
 async function queueCloudSave(snapshot=cloudState(),uid=currentUser?.uid){
  if(!uid||!window.firebase)return;
- cloudWriteQueue=cloudWriteQueue.catch(()=>{}).then(async()=>{
-  if(currentUser?.uid!==uid)throw new Error('Conta alterada durante a sincronização.');
-  const saveState=firebase.app().functions('us-central1').httpsCallable('saveUserState');
-  await saveState({state:snapshot});
- });
+ validateCloudPayload(snapshot);
+ cloudWriteQueue=cloudWriteQueue.catch(()=>{}).then(()=>firebase.firestore().runTransaction(async tx=>{
+  const ref=firebase.firestore().collection('users').doc(uid).collection('data').doc('main');
+  const snap=await tx.get(ref),remote=snap.exists?(snap.data()?.state||{}):{};
+  const merged=mergeCloudState(remote,snapshot);
+  validateCloudPayload(merged);
+  tx.set(ref,{state:merged,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
+  return merged;
+ }));
  try{await cloudWriteQueue}catch(e){
   console.error('Falha ao sincronizar:',e);
   toast('Dados salvos neste aparelho, mas a sincronização falhou. Verifique a internet.');
@@ -117,12 +137,17 @@ async function syncUserData(user,token=++accountSwitchToken){
  try{
   const loaded=await loadLocal(user.uid,false,token);
   if(!loaded||token!==accountSwitchToken||currentUser?.uid!==user.uid)return;
+  const ref=firebase.firestore().collection('users').doc(user.uid).collection('data').doc('main');
   const accountLocal=cloudState(),hasAccountLocal=localDataExists;
   const local=guestSnapshot?(hasAccountLocal?mergeCloudState(accountLocal,guestSnapshot):guestSnapshot):accountLocal;
-  const saveState=firebase.app().functions('us-central1').httpsCallable('saveUserState');
-  const response=await saveState({state:local,preferRemote:!hasAccountLocal&&!guestSnapshot});
-  const merged=response.data?.state;
-  if(!merged||!Array.isArray(merged.blocks)||!Array.isArray(merged.sessions))throw new Error('Resposta inválida da sincronização.');
+  const hasLocal=hasAccountLocal||!!guestSnapshot;
+  const merged=await firebase.firestore().runTransaction(async tx=>{
+   const snap=await tx.get(ref),remote=snap.exists?(snap.data()?.state||{}):{};
+   const result=snap.exists?(hasLocal?mergeCloudState(remote,local):mergeCloudState(remote,remote)):local;
+   validateCloudPayload(result);
+   tx.set(ref,{state:result,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
+   return result;
+  });
   if(token!==accountSwitchToken||currentUser?.uid!==user.uid)return;
   state=merged;state.goals={dailyMinutes:90,weeklyMinutes:540,dailyQuestions:30,...(state.goals||{})};
   await Promise.all(Object.entries(state).map(([k,v])=>dbSet(storageKey(k,user.uid),v)));
@@ -134,7 +159,7 @@ async function syncUserData(user,token=++accountSwitchToken){
   if(token!==accountSwitchToken||currentUser?.uid!==user.uid)return;
   accountSwitching=false;cloudReady=false;console.error('Erro na sincronização com a nuvem:',e);
   if(status)status.textContent='Conectado como '+(user.displayName||user.email||'conta Google')+' — falha na sincronização: '+(e.code||e.message||'erro desconhecido');
-  unlockApp();toast(e.code?.startsWith('functions/')?(e.message||'A sincronização foi recusada pela validação do servidor.'):'Falha na sincronização. Os dados locais desta conta foram preservados; tente novamente com internet.');
+  unlockApp();toast('Falha na sincronização. Os dados locais desta conta foram preservados; tente novamente com internet.');
  }
 }
 
@@ -148,12 +173,8 @@ function authErrorMessage(error){
   "auth/invalid-credential":"E-mail ou senha incorretos.",
   "auth/too-many-requests":"Muitas tentativas. Aguarde um pouco e tente novamente.",
   "auth/network-request-failed":"Sem conexão. Verifique sua internet.",
-  "auth/invalid-recaptcha-action":"O Firebase rejeitou a ação do reCAPTCHA na autenticação. Verifique a configuração de proteção contra bots no Firebase Authentication.",
-  "functions/resource-exhausted":"O limite de capacidade foi atingido ou o histórico ultrapassou o tamanho seguro de sincronização.",
-  "functions/invalid-argument":"Os dados enviados não passaram pela validação de segurança.",
-  "functions/unavailable":"O serviço de sincronização ainda não está pronto."
+  "auth/invalid-recaptcha-action":"O Firebase rejeitou a ação do reCAPTCHA na autenticação. Verifique a configuração de proteção contra bots no Firebase Authentication."
  };
- if(error.code==="auth/internal-error"&&(error.message||"").includes("100 contas"))return "O aplicativo atingiu o limite de 100 contas. Uma vaga será liberada após a exclusão efetiva de uma conta.";
  return messages[error.code]||"Não foi possível autenticar. "+(error.message||"Tente novamente.");
 }
 function renderAccount(){
