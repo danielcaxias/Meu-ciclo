@@ -338,3 +338,128 @@ function renderHome(){
  $('startBtn').textContent=state.activeTimer?(state.activeTimer.startedAt?'Ⅱ Pausar':'▶ Retomar'):'▶ Iniciar estudo';
  $('finishBtn').classList.toggle('hidden',!state.activeTimer);
  $('skipBtn').disabled=!state.blocks.length||!!state.activeTimer;
+ $('timerDisplay').textContent=state.activeTimer?fmtTime((state.activeTimer.elapsed||0)+(state.activeTimer.startedAt?Math.floor((Date.now()-state.activeTimer.startedAt)/1000):0)):'00:00:00';
+ $('sessionMetrics').classList.toggle('hidden',!state.activeTimer);
+ if(state.activeTimer){$('sessionQuestionsLive').value=state.activeTimer.questions||0;$('sessionCorrectLive').value=state.activeTimer.correct||0}
+ const today=new Date();
+ const daySecs=state.sessions.filter(x=>dateKey(x.date)===dateKey(today)).reduce((a,x)=>a+x.seconds,0);
+ const monthSecs=state.sessions.filter(x=>sameMonth(new Date(x.date),today)).reduce((a,x)=>a+x.seconds,0);
+ $('todayTime').textContent=durationText(Math.round(daySecs/60));
+ $('monthTime').textContent=(monthSecs/3600).toFixed(1)+' h';
+ $('totalQuestions').textContent=state.sessions.reduce((a,x)=>a+(Number(x.questions)||0),0);
+ renderGoals();
+ $('homeCycle').innerHTML=state.blocks.map((x,i)=>`<div class="cycle-row ${i===state.position?'current':''}"><span class="color-dot" style="background:${safeColor(x.color)}"></span><div class="row-main"><strong>${esc(x.name)}</strong><small>${safeNumber(x.duration,1,60,60)} min ${i===state.position?'· Próximo':''}</small></div>${i===state.position?'<span class="pill">Agora</span>':''}</div>`).join('')||'<div class="empty">Adicione matérias ao seu ciclo.</div>';
+}
+function renderCycle(){
+ $('cycleList').innerHTML=state.blocks.map((b,i)=>`<div class="cycle-row ${i===state.position?'current':''}"><span class="color-dot" style="background:${safeColor(b.color)}"></span><div class="row-main"><strong>${esc(b.name)}</strong><small>${safeNumber(b.duration,1,60,60)} min · Bloco ${i+1}</small></div><div class="row-actions"><button class="mini-btn" data-act="up" data-id="${esc(b.id)}" aria-label="Mover para cima">↑</button><button class="mini-btn" data-act="down" data-id="${esc(b.id)}" aria-label="Mover para baixo">↓</button><button class="mini-btn" data-act="edit" data-id="${esc(b.id)}" aria-label="Editar">✎</button></div></div>`).join('')||'<div class="empty">Seu ciclo está vazio. Adicione matérias.</div>';
+}
+function renderSubjectsSelects(){
+ const opts=state.blocks.map(b=>`<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('');
+ $('sessionSubject').innerHTML=opts;
+ $('historySubject').innerHTML='<option value="">Todas as matérias</option>'+[...new Set(state.blocks.map(b=>b.name))].map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('');
+}
+function renderHistory(){
+ const filter=$('historySubject').value,search=$('historySearch').value.toLowerCase();
+ const list=[...state.sessions].sort((a,b)=>new Date(b.date)-new Date(a.date)).filter(x=>(!filter||x.subject===filter)&&(!search||(x.topic||'').toLowerCase().includes(search)));
+ $('historyList').innerHTML=list.map(x=>`<div class="history-row"><span class="color-dot" style="background:${safeColor(x.color)}"></span><div class="row-main"><strong>${esc(x.subject)}</strong><p>${esc(x.topic||'Sem assunto informado')} · ${new Date(x.date).toLocaleDateString('pt-BR')} ${new Date(x.date).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</p><small class="muted">${safeNumber(x.questions,0,1000,0)} questões · ${safeNumber(x.correct,0,1000,0)} acertos${x.notes?' · '+esc(x.notes):''}</small></div><div class="row-actions"><span class="duration">${durationText(Math.round(x.seconds/60))}</span><button class="mini-btn" data-session-edit="${esc(x.id)}" aria-label="Editar registro">✎</button><button class="mini-btn" data-session-delete="${esc(x.id)}" aria-label="Excluir registro">×</button></div></div>`).join('')||'<div class="empty">Nenhum registro encontrado. Finalize uma sessão ou adicione um registro manual.</div>';
+}
+function getFilteredSessions(){const now=new Date(),period=$('statsPeriod').value;return state.sessions.filter(s=>{const d=new Date(s.date);if(period==='month')return sameMonth(d,now);if(period==='year')return d.getFullYear()===now.getFullYear();if(period==='week'){const start=new Date(now);start.setDate(now.getDate()-((now.getDay()+6)%7));start.setHours(0,0,0,0);return d>=start}return true})}
+function renderStats(){
+ const ss=getFilteredSessions(),secs=ss.reduce((a,x)=>a+x.seconds,0),q=ss.reduce((a,x)=>a+(Number(x.questions)||0),0),c=ss.reduce((a,x)=>a+(Number(x.correct)||0),0);
+ $('statTime').textContent=(secs/3600).toFixed(1)+' h';$('statSessions').textContent=ss.length;$('statQuestions').textContent=q;$('statAccuracy').textContent=q?Math.round(c/q*100)+'%':'—';
+ const by=Object.create(null);ss.forEach(x=>by[x.subject]=(by[x.subject]||0)+x.seconds);
+ const max=Math.max(1,...Object.values(by));
+ $('subjectBars').innerHTML=Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([n,v])=>`<div class="bar-line"><span>${esc(n)}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.max(0,Math.min(100,v/max*100))}%;background:${colorFor(n)}"></div></div><span class="bar-value">${(v/3600).toFixed(1)}h</span></div>`).join('')||'<div class="empty">Sem dados para este período.</div>';
+ const days=[];for(let i=13;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);const k=dateKey(d);days.push({label:d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'}),v:state.sessions.filter(x=>dateKey(x.date)===k).reduce((a,x)=>a+x.seconds,0)})}
+ const dmax=Math.max(1,...days.map(x=>x.v));
+ $('dailyBars').innerHTML=days.map(x=>`<div class="day-col"><div class="day-stick" style="height:${Math.max(2,Math.min(100,x.v/dmax*100))}%"></div><span>${x.label.slice(0,5)}</span></div>`).join('');
+ const accuracy=Object.create(null);ss.forEach(x=>{const n=x.subject;accuracy[n]??={q:0,c:0};accuracy[n].q+=Number(x.questions)||0;accuracy[n].c+=Number(x.correct)||0});
+ $('subjectAccuracy').innerHTML=Object.entries(accuracy).filter(([,v])=>v.q>0).sort((a,b)=>(b[1].c/b[1].q)-(a[1].c/a[1].q)).map(([n,v])=>`<div class="bar-line"><span>${esc(n)}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.max(0,Math.min(100,v.c/v.q*100))}%;background:${colorFor(n)}"></div></div><span class="bar-value">${Math.round(v.c/v.q*100)}%</span></div>`).join('')||'<div class="empty">Registre questões e acertos para ver a precisão por matéria.</div>';
+ const total=Object.values(by).reduce((a,v)=>a+v,0);
+ $('distribution').innerHTML=Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([n,v])=>`<div class="dist-row"><span class="color-dot" style="background:${colorFor(n)}"></span><span>${esc(n)}</span><span>${total?Math.round(v/total*100):0}%</span></div>`).join('')||'<div class="empty">Sem dados para distribuir.</div>';
+}
+function colorFor(name){return safeColor(state.blocks.find(b=>b.name===name)?.color)}
+function renderAll(){if(state.appName==='Meu Ciclo')state.appName='Yatimana';document.title=state.appName||'Yatimana';$('appName').value=state.appName||'Yatimana';renderHome();renderCycle();renderSubjectsSelects();renderHistory();renderStats();if(state.activeTimer)startTicker()}
+function startTicker(){clearInterval(timerInterval);timerInterval=setInterval(()=>{if(state.activeTimer){const t=state.activeTimer;const running=t.startedAt?Math.floor((Date.now()-t.startedAt)/1000):0;$('timerDisplay').textContent=fmtTime((t.elapsed||0)+running)}},500)}
+function startSession(){if(!currentBlock())return;state.activeTimer={blockId:currentBlock().id,subject:currentBlock().name,color:currentBlock().color,startedAt:Date.now(),elapsed:0,questions:0,correct:0};save();renderHome();startTicker()}
+async function pauseSession(){if(!state.activeTimer||!state.activeTimer.startedAt)return;state.activeTimer.elapsed=(state.activeTimer.elapsed||0)+Math.floor((Date.now()-state.activeTimer.startedAt)/1000);state.activeTimer.startedAt=null;await save();clearInterval(timerInterval);renderHome();$('timerHint').textContent='Sessão pausada.';toast('Sessão pausada')}
+async function resumeSession(){if(!state.activeTimer)return;state.activeTimer.startedAt=Date.now();await save();renderHome();startTicker()}
+function activeSeconds(){const t=state.activeTimer;return t?(t.elapsed||0)+(t.startedAt?Math.floor((Date.now()-t.startedAt)/1000):0):0}
+function openSessionDialog({timer=false,session=null}={}){editingSession=session?.id||null;renderSubjectsSelects();$('sessionTitle').textContent=session?'Editar registro':'Registrar estudo';const t=state.activeTimer;const sub=session?.subject||t?.subject||currentBlock()?.name||state.blocks[0]?.name||'';const opt=[...$('sessionSubject').options].find(o=>o.textContent===sub);if(opt)$('sessionSubject').value=opt.value;
+const sec=session?.seconds??(timer?activeSeconds():3600);$('sessionHours').value=Math.floor(sec/3600);$('sessionMinutes').value=Math.floor(sec%3600/60);$('sessionTopic').value=session?.topic||'';$('sessionQuestions').value=session?.questions||0;$('sessionCorrect').value=session?.correct||0;$('sessionNotes').value=session?.notes||'';$('sessionDialog').dataset.timer=timer?'1':'0';$('sessionDialog').showModal()}
+async function finishSession(){const sec=activeSeconds();const t={...state.activeTimer};clearInterval(timerInterval);state.activeTimer=null;await save();openSessionDialog({timer:true,session:{subject:t.subject,questions:t.questions||0,correct:t.correct||0}});$('sessionHours').value=Math.floor(sec/3600);$('sessionMinutes').value=Math.floor(sec%3600/60);$('sessionDialog').dataset.timer='1';$('sessionDialog').dataset.blockId=t.blockId;renderHome()}
+function closeSession(){ $('sessionDialog').close()}
+$('startBtn').addEventListener('click',()=>{if(state.activeTimer){if(state.activeTimer.startedAt)pauseSession();else resumeSession()}else startSession()});$('finishBtn').addEventListener('click',()=>{if(state.activeTimer)finishSession()});
+$('sessionQuestionsLive').addEventListener('change',async()=>{if(!state.activeTimer)return;state.activeTimer.questions=Math.min(1000,Math.max(0,Number($('sessionQuestionsLive').value)||0));$('sessionQuestionsLive').value=state.activeTimer.questions;if((state.activeTimer.correct||0)>state.activeTimer.questions){state.activeTimer.correct=state.activeTimer.questions;$('sessionCorrectLive').value=state.activeTimer.correct}await save()});
+$('sessionCorrectLive').addEventListener('change',async()=>{if(!state.activeTimer)return;state.activeTimer.correct=Math.min(state.activeTimer.questions||0,1000,Math.max(0,Number($('sessionCorrectLive').value)||0));$('sessionCorrectLive').value=state.activeTimer.correct;await save()});
+$('skipBtn').addEventListener('click',async()=>{if(!state.blocks.length)return;state.position=(state.position+1)%state.blocks.length;await save();renderAll();toast('Próximo bloco atualizado')});
+$('timerHint').addEventListener('click',()=>{if(state.activeTimer)finishSession()});
+$('startBtn').addEventListener('contextmenu',e=>{e.preventDefault();if(state.activeTimer)finishSession()});
+$('sessionForm').addEventListener('submit',async e=>{e.preventDefault();const id=$('sessionSubject').value;const block=state.blocks.find(b=>b.id===id);const hours=Number($('sessionHours').value)||0,mins=Number($('sessionMinutes').value)||0,questions=Number($('sessionQuestions').value)||0,correct=Number($('sessionCorrect').value)||0;if(correct>questions){toast('Acertos não podem superar questões resolvidas.');return}const timer=$('sessionDialog').dataset.timer==='1';if(hours<0||hours>23||mins<0||mins>60||(hours*60+mins)<1||questions<0||questions>1000||correct<0||correct>1000){toast('Confira os limites: horas 0–23, minutos 0–60 (tempo total mínimo de 1 minuto) e questões/acertos 0–1000.');return}const now=Date.now();const s={id:editingSession||uid(),updatedAt:now,subject:block?.name||$('sessionSubject').selectedOptions[0]?.textContent||'Matéria',color:block?.color||'#8ea4ff',topic:$('sessionTopic').value.trim(),seconds:(hours*60+mins)*60,questions,correct,notes:$('sessionNotes').value.trim(),date:editingSession?state.sessions.find(x=>x.id===editingSession)?.date:new Date().toISOString()};if(editingSession)state.sessions=state.sessions.map(x=>x.id===editingSession?s:x);else state.sessions.push(s);if(timer){const blockId=$('sessionDialog').dataset.blockId||state.activeTimer?.blockId;const idx=state.blocks.findIndex(b=>b.id===blockId);if(idx>=0)state.position=(idx+1)%state.blocks.length;state.activeTimer=null}await save();closeSession();renderAll();toast('Registro salvo')});
+$('cancelSession').onclick=()=>{if($('sessionDialog').dataset.timer==='1'&&state.activeTimer===null){/* timer remains stopped; session can be manually entered later */}closeSession()};
+$('manualSessionBtn').onclick=()=>openSessionDialog();$('historySubject').onchange=renderHistory;$('historySearch').oninput=renderHistory;$('statsPeriod').onchange=renderStats;
+$('historyList').addEventListener('click',async e=>{const edit=e.target.closest('[data-session-edit]'),del=e.target.closest('[data-session-delete]');if(edit){const s=state.sessions.find(x=>x.id===edit.dataset.sessionEdit);if(s)openSessionDialog({session:s})}if(del){const id=del.dataset.sessionDelete;if(await confirm('Excluir este registro?')){state.sessions=state.sessions.filter(s=>s.id!==id);state.deletedSessionIds=[...(state.deletedSessionIds||[]).filter(x=>x.id!==id),{id,deletedAt:Date.now()}];await save();renderAll();toast('Registro excluído')}}});
+$('addBlockBtn').onclick=()=>openBlockDialog();$('cycleList').addEventListener('click',async e=>{const b=e.target.closest('[data-id]');if(!b)return;const i=state.blocks.findIndex(x=>x.id===b.dataset.id);const act=b.dataset.act;if(act==='edit')openBlockDialog(state.blocks[i]);if(act==='up'&&i>0){[state.blocks[i-1],state.blocks[i]]=[state.blocks[i],state.blocks[i-1]];state.blocksOrderUpdatedAt=Date.now();if(state.position===i)state.position--;else if(state.position===i-1)state.position++;await save();renderAll()}if(act==='down'&&i<state.blocks.length-1){[state.blocks[i+1],state.blocks[i]]=[state.blocks[i],state.blocks[i+1]];state.blocksOrderUpdatedAt=Date.now();if(state.position===i)state.position++;else if(state.position===i+1)state.position--;await save();renderAll()}});
+function openBlockDialog(b=null){editingBlock=b?.id||null;$('subjectTitle').textContent=b?'Editar bloco':'Adicionar bloco';$('subjectName').value=b?.name||'';$('subjectColor').value=b?.color||'#8ea4ff';$('subjectDuration').value=b?.duration||60;$('deleteSubjectBtn').classList.toggle('hidden',!b);$('subjectDialog').showModal()}
+$('subjectForm').onsubmit=async e=>{e.preventDefault();const item={id:editingBlock||uid(),updatedAt:Date.now(),name:$('subjectName').value.trim(),color:$('subjectColor').value,duration:Number($('subjectDuration').value)};if(item.duration<1||item.duration>60){toast('A duração do bloco deve ficar entre 1 e 60 minutos.');return}if(editingBlock){const i=state.blocks.findIndex(b=>b.id===editingBlock);state.blocks[i]=item}else state.blocks.push(item);state.blocksOrderUpdatedAt=Date.now();if(!state.blocks.length)state.position=0;await save();$('subjectDialog').close();renderAll();toast('Ciclo atualizado')};
+$('deleteSubjectBtn').onclick=async()=>{if(!editingBlock)return;if(!await confirm('Excluir este bloco do ciclo? Os registros antigos serão preservados.'))return;const i=state.blocks.findIndex(b=>b.id===editingBlock);state.blocks.splice(i,1);state.deletedBlockIds=[...(state.deletedBlockIds||[]).filter(x=>x.id!==editingBlock),{id:editingBlock,deletedAt:Date.now()}];state.blocksOrderUpdatedAt=Date.now();if(state.position>=state.blocks.length)state.position=0;await save();$('subjectDialog').close();renderAll();toast('Bloco excluído')};
+$('cancelSubject').onclick=()=>$('subjectDialog').close();
+$('resetCycleBtn').onclick=async()=>{if(await confirm('Voltar a posição do ciclo para o primeiro bloco? O histórico não será apagado.')){state.position=0;await save();renderAll();toast('Ciclo voltou ao primeiro bloco')}};
+function confirm(msg){$('confirmText').textContent=msg;$('confirmDialog').showModal();return new Promise(resolve=>{pendingResolve=resolve})}
+$('confirmDialog').addEventListener('close',()=>{if(pendingResolve){pendingResolve($('confirmDialog').returnValue==='ok');pendingResolve=null}});
+$('themeBtn').onclick=async()=>{state.theme=state.theme==='dark'?'light':'dark';applyTheme();await save()};
+function applyTheme(){document.documentElement.classList.toggle('light',state.theme==='light');$('themeBtn').textContent=state.theme==='light'?'☀':'☾'}
+$('saveGoalsBtn').onclick=async()=>{const dailyMinutes=Number($('goalDailyMinutes').value),weeklyMinutes=Number($('goalWeeklyMinutes').value),dailyQuestions=Number($('goalDailyQuestions').value);if(!dailyMinutes||!weeklyMinutes||!dailyQuestions||dailyMinutes<1||weeklyMinutes<1||dailyQuestions<1){toast('Informe metas maiores que zero.');return}if(dailyMinutes<1||dailyMinutes>1440||weeklyMinutes<1||weeklyMinutes>10080||dailyQuestions<1||dailyQuestions>1000){toast('Limites: meta diária 1–1440 min, semanal 1–10080 min e questões 1–1000.');return}state.goals={dailyMinutes,weeklyMinutes,dailyQuestions};state.goalsUpdatedAt=Date.now();await save();renderAll();toast('Metas atualizadas')};
+$('saveNameBtn').onclick=async()=>{state.appName=$('appName').value.trim()||'Yatimana';await save();renderAll();toast('Nome atualizado')};
+$('exportBtn').onclick=()=>{const blob=new Blob([JSON.stringify({app:'Yatimana',version:1,exportedAt:new Date().toISOString(),state},null,2)],{type:'application/json'});download(blob,`yatimana-backup-${dateKey(new Date())}.json`);toast('Backup exportado')};
+function normalizeBackupState(raw){
+ if(!raw||typeof raw!=='object'||Array.isArray(raw)||!Array.isArray(raw.blocks)||!Array.isArray(raw.sessions))throw Error('Formato inválido');
+ const text=(v,max,label)=>{if(typeof v!=='string'||v.length>max)throw Error('Campo inválido: '+label);return v};
+ const id=v=>{if(!validRecordId(v))throw Error('Identificador inválido');return v};
+ const number=(v,min,max,label)=>{if(typeof v!=='number'||!Number.isFinite(v)||v<min||v>max)throw Error('Número inválido: '+label);return v};
+ const blocks=raw.blocks.map(b=>{
+  if(!b||typeof b!=='object'||Array.isArray(b))throw Error('Bloco inválido');
+  return {id:id(b.id),name:text(b.name,40,'matéria'),color:safeColor(b.color),duration:number(b.duration,1,60,'duração'),updatedAt:Number.isFinite(Number(b.updatedAt))?Number(b.updatedAt):0};
+ });
+ const sessions=raw.sessions.map(x=>{
+  if(!x||typeof x!=='object'||Array.isArray(x))throw Error('Sessão inválida');
+  const date=text(x.date,40,'data');if(!Number.isFinite(Date.parse(date)))throw Error('Data inválida');
+  const questions=number(x.questions??0,0,1000,'questões'),correct=number(x.correct??0,0,1000,'acertos');
+  if(correct>questions)throw Error('Acertos maiores que questões');
+  return {id:id(x.id),updatedAt:Number.isFinite(Number(x.updatedAt))?Number(x.updatedAt):Date.parse(date),subject:text(x.subject,40,'matéria da sessão'),color:safeColor(x.color),topic:text(x.topic??'',10000,'assunto'),seconds:number(x.seconds,1,86400,'duração da sessão'),questions,correct,notes:text(x.notes??'',20000,'observações'),date};
+ });
+ const tombstones=(items)=>{if(items===undefined)return [];if(!Array.isArray(items))throw Error('Exclusões inválidas');return items.map(x=>({id:id(x?.id),deletedAt:number(x?.deletedAt,0,Number.MAX_SAFE_INTEGER,'data de exclusão')}))};
+ const goals=raw.goals??{dailyMinutes:90,weeklyMinutes:540,dailyQuestions:30};
+ if(!goals||typeof goals!=='object'||Array.isArray(goals))throw Error('Metas inválidas');
+ const normalizedGoals={dailyMinutes:number(goals.dailyMinutes??90,1,1440,'meta diária'),weeklyMinutes:number(goals.weeklyMinutes??540,1,10080,'meta semanal'),dailyQuestions:number(goals.dailyQuestions??30,1,1000,'meta de questões')};
+ const active=raw.activeTimer;
+ let activeTimer=null;
+ if(active!==null&&active!==undefined){
+  if(typeof active!=='object'||Array.isArray(active))throw Error('Cronômetro inválido');
+  activeTimer={blockId:active.blockId==null?null:id(active.blockId),subject:text(active.subject??'',40,'matéria do cronômetro'),color:safeColor(active.color),startedAt:active.startedAt==null?null:number(active.startedAt,0,Number.MAX_SAFE_INTEGER,'início do cronômetro'),elapsed:number(active.elapsed??0,0,Number.MAX_SAFE_INTEGER,'tempo acumulado'),questions:number(active.questions??0,0,1000,'questões do cronômetro'),correct:number(active.correct??0,0,1000,'acertos do cronômetro')};
+  if(activeTimer.correct>activeTimer.questions)throw Error('Acertos do cronômetro inválidos');
+ }
+ return {blocks,sessions,deletedSessionIds:tombstones(raw.deletedSessionIds),deletedBlockIds:tombstones(raw.deletedBlockIds),blocksOrderUpdatedAt:Number.isFinite(Number(raw.blocksOrderUpdatedAt))?Number(raw.blocksOrderUpdatedAt):0,goalsUpdatedAt:Number.isFinite(Number(raw.goalsUpdatedAt))?Number(raw.goalsUpdatedAt):0,position:blocks.length?Math.floor(Math.max(0,Math.min(number(raw.position??0,0,Number.MAX_SAFE_INTEGER,'posição'),blocks.length-1))):0,activeTimer,theme:raw.theme==='light'?'light':'dark',appName:typeof raw.appName==='string'?raw.appName.slice(0,30):'Yatimana',goals:normalizedGoals};
+}
+$('importFile').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ try{
+  if(file.size>20*1024*1024)throw Error('Backup maior que 20 MB.');
+  const data=JSON.parse(await file.text()),incoming=normalizeBackupState(data.state||data);
+  if(!await confirm('Importar substituirá os dados atuais deste dispositivo. Deseja continuar?'))return;
+  state=incoming;await save();renderAll();toast('Backup importado com sucesso');
+ }catch(err){console.error('Falha ao importar backup:',err);toast(err.message==='Backup maior que 20 MB.'?err.message:'Backup inválido ou incompatível. Seus dados atuais foram preservados.')}
+ finally{e.target.value=''}
+};
+$('csvBtn').onclick=()=>{const rows=[['Data','Matéria','Assunto','Tempo (segundos)','Questões','Acertos','Observações'],...state.sessions.map(s=>[s.date,s.subject,s.topic,s.seconds,s.questions,s.correct,s.notes])];const csv=rows.map(r=>r.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(';')).join('\n');download(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}),`yatimana-sessoes-${dateKey(new Date())}.csv`)};
+function download(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function safeColor(value){return typeof value==='string'&&/^#[0-9a-fA-F]{6}$/.test(value)?value:'#8ea4ff'}
+function safeNumber(value,min,max,fallback){const n=Number(value);return Number.isFinite(n)?Math.max(min,Math.min(max,n)):fallback}
+function validRecordId(value){return typeof value==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(value)}
+
+window.addEventListener('online',()=>{if(currentUser){toast('Conexão restabelecida. Sincronizando...');syncUserData(currentUser)}});
+if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+// O início da sessão permanece salvo como timestamp. Não altere o cronômetro no beforeunload:
+// esse evento não garante a conclusão de gravações assíncronas e pode corromper o estado.
+(async()=>{try{db=await openDB();setupFirebaseAuth();}catch(e){console.error(e);accountSwitching=false;await loadLocal('guest',true);alert('Não foi possível iniciar a autenticação. O aplicativo abriu no modo local.')}})();
