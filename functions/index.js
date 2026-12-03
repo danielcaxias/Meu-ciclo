@@ -66,6 +66,12 @@ exports.confirmAccountReservation = v1.auth.user().onCreate(async user=>{
     if(reservation.exists) {
       tx.create(MEMBERS.doc(user.uid),{uid:user.uid,createdAt:reservation.data().createdAt});
       tx.delete(reservation.ref);
+    } else {
+      // Contas criadas diretamente pelo Admin SDK não passam pelo beforeCreate.
+      // Mantém a contagem correta, embora a criação administrativa não seja bloqueável.
+      tx.create(MEMBERS.doc(user.uid),{uid:user.uid,createdAt:Date.now(),createdByAdmin:true});
+      const cap=await tx.get(CAPACITY_REF);
+      if(cap.exists) tx.update(CAPACITY_REF,{count:(cap.data().count||0)+1,updatedAt:admin.firestore.FieldValue.serverTimestamp()});
     }
   });
 });
