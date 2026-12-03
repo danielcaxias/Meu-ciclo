@@ -42,13 +42,13 @@ service cloud.firestore {
           && request.resource.data.state.goals.keys().hasOnly([
             'dailyMinutes', 'weeklyMinutes', 'dailyQuestions'
           ])
-          && request.resource.data.state.goals.dailyMinutes is int
+          && request.resource.data.state.goals.dailyMinutes is number
           && request.resource.data.state.goals.dailyMinutes >= 1
           && request.resource.data.state.goals.dailyMinutes <= 1440
-          && request.resource.data.state.goals.weeklyMinutes is int
+          && request.resource.data.state.goals.weeklyMinutes is number
           && request.resource.data.state.goals.weeklyMinutes >= 1
           && request.resource.data.state.goals.weeklyMinutes <= 10080
-          && request.resource.data.state.goals.dailyQuestions is int
+          && request.resource.data.state.goals.dailyQuestions is number
           && request.resource.data.state.goals.dailyQuestions >= 1
           && request.resource.data.state.goals.dailyQuestions <= 1000;
       }
