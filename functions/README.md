@@ -7,6 +7,8 @@
 - Limites de bytes UTF-8 por campo, tipos, números, IDs, datas, cores e coerência entre questões/acertos.
 - Limite de 100 contas com reserva transacional antes da criação, confirmação assíncrona e liberação após exclusão efetiva.
 - Reservas sem confirmação expiram após 5 minutos e são recolhidas no próximo cadastro.
+- Tombstone de exclusão impede que um evento de criação atrasado ressuscite uma vaga já liberada.
+- App Check é obrigatório na função de gravação; o SDK web anexa o token automaticamente quando o App Check está inicializado.
 
 ## Requisitos antes de publicar
 
