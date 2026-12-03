@@ -99,7 +99,7 @@ async function queueCloudSave(snapshot=cloudState(),uid=currentUser?.uid){
  if(!uid||!window.firebase)return;
  cloudWriteQueue=cloudWriteQueue.catch(()=>{}).then(async()=>{
   if(currentUser?.uid!==uid)throw new Error('Conta alterada durante a sincronização.');
-  const saveState=firebase.functions('us-central1').httpsCallable('saveUserState');
+  const saveState=firebase.app().functions('us-central1').httpsCallable('saveUserState');
   await saveState({state:snapshot});
  });
  try{await cloudWriteQueue}catch(e){
@@ -119,7 +119,7 @@ async function syncUserData(user,token=++accountSwitchToken){
   if(!loaded||token!==accountSwitchToken||currentUser?.uid!==user.uid)return;
   const accountLocal=cloudState(),hasAccountLocal=localDataExists;
   const local=guestSnapshot?(hasAccountLocal?mergeCloudState(accountLocal,guestSnapshot):guestSnapshot):accountLocal;
-  const saveState=firebase.functions('us-central1').httpsCallable('saveUserState');
+  const saveState=firebase.app().functions('us-central1').httpsCallable('saveUserState');
   const response=await saveState({state:local});
   const merged=response.data?.state;
   if(!merged||!Array.isArray(merged.blocks)||!Array.isArray(merged.sessions))throw new Error('Resposta inválida da sincronização.');
