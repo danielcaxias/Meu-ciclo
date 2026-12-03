@@ -8,10 +8,58 @@ service cloud.firestore {
         return request.auth != null && request.auth.uid == userId;
       }
 
+      function validPayload() {
+        return request.resource.data.keys().hasAll(['state', 'updatedAt'])
+          && request.resource.data.keys().hasOnly(['state', 'updatedAt'])
+          && request.resource.data.updatedAt is timestamp
+          && request.resource.data.state is map
+          && request.resource.data.state.keys().hasAll([
+            'blocks', 'sessions', 'deletedSessionIds', 'deletedBlockIds',
+            'blocksOrderUpdatedAt', 'goalsUpdatedAt', 'position',
+            'activeTimer', 'theme', 'appName', 'goals'
+          ])
+          && request.resource.data.state.keys().hasOnly([
+            'blocks', 'sessions', 'deletedSessionIds', 'deletedBlockIds',
+            'blocksOrderUpdatedAt', 'goalsUpdatedAt', 'position',
+            'activeTimer', 'theme', 'appName', 'goals'
+          ])
+          && request.resource.data.state.blocks is list
+          && request.resource.data.state.blocks.size() <= 500
+          && request.resource.data.state.sessions is list
+          && request.resource.data.state.sessions.size() <= 5000
+          && request.resource.data.state.deletedSessionIds is list
+          && request.resource.data.state.deletedSessionIds.size() <= 5000
+          && request.resource.data.state.deletedBlockIds is list
+          && request.resource.data.state.deletedBlockIds.size() <= 5000
+          && request.resource.data.state.blocksOrderUpdatedAt is number
+          && request.resource.data.state.goalsUpdatedAt is number
+          && request.resource.data.state.position is int
+          && (request.resource.data.state.activeTimer == null
+              || request.resource.data.state.activeTimer is map)
+          && request.resource.data.state.theme in ['dark', 'light']
+          && request.resource.data.state.appName is string
+          && request.resource.data.state.appName.size() <= 30
+          && request.resource.data.state.goals is map
+          && request.resource.data.state.goals.keys().hasAll([
+            'dailyMinutes', 'weeklyMinutes', 'dailyQuestions'
+          ])
+          && request.resource.data.state.goals.keys().hasOnly([
+            'dailyMinutes', 'weeklyMinutes', 'dailyQuestions'
+          ])
+          && request.resource.data.state.goals.dailyMinutes is number
+          && request.resource.data.state.goals.dailyMinutes >= 1
+          && request.resource.data.state.goals.dailyMinutes <= 1440
+          && request.resource.data.state.goals.weeklyMinutes is number
+          && request.resource.data.state.goals.weeklyMinutes >= 1
+          && request.resource.data.state.goals.weeklyMinutes <= 10080
+          && request.resource.data.state.goals.dailyQuestions is number
+          && request.resource.data.state.goals.dailyQuestions >= 1
+          && request.resource.data.state.goals.dailyQuestions <= 1000;
+      }
+
       allow read: if isOwner();
-      // Escritas passam exclusivamente pela callable saveUserState (Admin SDK).
-      // O cliente mantém leitura apenas do próprio documento.
-      allow create, update, delete: if false;
+      allow create, update: if isOwner() && validPayload();
+      allow delete: if false;
     }
 
     // Nega acesso a qualquer outro documento, coleção ou subcoleção.
