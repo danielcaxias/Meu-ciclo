@@ -114,14 +114,14 @@ async function syncUserData(user,token=++accountSwitchToken){
  cloudReady=false;accountSwitching=true;
  const status=$('accountStatus');
  if(status)status.textContent="Conectado como "+(user.displayName||user.email||"conta Google")+" — carregando dados...";
- const guestSnapshot=pendingGuestMigration||(guestSessionActive?cloudState():null);
+ const guestSnapshot=pendingGuestMigration||(guestSessionActive&&localDataExists?cloudState():null);
  if(guestSnapshot)pendingGuestMigration=guestSnapshot;
  try{
   const loaded=await loadLocal(user.uid,false,token);
   if(!loaded||token!==accountSwitchToken||currentUser?.uid!==user.uid)return;
   const ref=firebase.firestore().collection('users').doc(user.uid).collection('data').doc('main');
   const accountLocal=cloudState(),hasAccountLocal=localDataExists;
-  const local=guestSnapshot?mergeCloudState(accountLocal,guestSnapshot):accountLocal;
+  const local=guestSnapshot?(hasAccountLocal?mergeCloudState(accountLocal,guestSnapshot):guestSnapshot):accountLocal;
   const hasLocal=hasAccountLocal||!!guestSnapshot;
   const merged=await firebase.firestore().runTransaction(async tx=>{
    const snap=await tx.get(ref),remote=snap.exists?(snap.data()?.state||{}):{};
