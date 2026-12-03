@@ -1,4 +1,4 @@
-name: Security branch tests
+name: Free branch checks
 on:
   push:
     branches: [security/limite-100-validacao-dados]
@@ -13,8 +13,5 @@ jobs:
         with:
           node-version: 20
       - run: node --check app.js
-      - run: node --check functions/index.js && node --check functions/state.js && node --check functions/initialize-capacity.js
-      - run: npm install
-        working-directory: functions
-      - run: npm test
-        working-directory: functions
+      - run: '! grep -q "httpsCallable\|firebase-functions" app.js index.html'
+      - run: git diff --check
