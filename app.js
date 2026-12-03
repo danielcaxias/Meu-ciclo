@@ -153,7 +153,8 @@ function authErrorMessage(error){
   "auth/wrong-password":"Senha incorreta. Tente novamente.",
   "auth/invalid-credential":"E-mail ou senha incorretos.",
   "auth/too-many-requests":"Muitas tentativas. Aguarde um pouco e tente novamente.",
-  "auth/network-request-failed":"Sem conexão. Verifique sua internet."
+  "auth/network-request-failed":"Sem conexão. Verifique sua internet.",
+  "auth/invalid-recaptcha-action":"O Firebase rejeitou a ação do reCAPTCHA na autenticação. Verifique a configuração de proteção contra bots no Firebase Authentication."
  };
  return messages[error.code]||"Não foi possível autenticar. "+(error.message||"Tente novamente.");
 }
@@ -186,17 +187,37 @@ async function enterAsGuest(){
  }finally{if(btn)btn.disabled=false}
 }
 async function performGoogleLogin(btn){
- if(window.Capacitor?.isNativePlatform?.()){toast("O login Google no APK precisa da integração nativa, que faremos na próxima etapa.");return}
+ if(!firebaseAuth){toast("O serviço de autenticação ainda não está pronto. Atualize a página e tente novamente.");return}
+ if(window.Capacitor?.isNativePlatform?.()){toast("O login Google no APK precisa da integração nativa.");return}
  btn.disabled=true;
  try{
   await firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
-  const provider=new firebase.auth.GoogleAuthProvider();provider.setCustomParameters({prompt:"select_account"});
-  await firebaseAuth.signInWithPopup(provider);toast("Login com Google realizado.");
+  const provider=new firebase.auth.GoogleAuthProvider();
+  provider.setCustomParameters({prompt:"select_account"});
+  // Em navegadores móveis, o redirect evita bloqueios e problemas de ciclo de vida do popup.
+  const mobileBrowser=window.matchMedia("(pointer: coarse)").matches||/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  if(mobileBrowser){
+   await firebaseAuth.signInWithRedirect(provider);
+   return;
+  }
+  await firebaseAuth.signInWithPopup(provider);
+  toast("Login com Google realizado.");
  }catch(e){
+  console.error("Falha no login Google:",{code:e.code,message:e.message,customData:e.customData});
   if(e.code==="auth/popup-blocked"){
-   try{const provider=new firebase.auth.GoogleAuthProvider();provider.setCustomParameters({prompt:"select_account"});await firebaseAuth.signInWithRedirect(provider)}
-   catch(redirectError){toast(authErrorMessage(redirectError));btn.disabled=false}
-  }else{toast(authErrorMessage(e));btn.disabled=false}
+   try{
+    const provider=new firebase.auth.GoogleAuthProvider();
+    provider.setCustomParameters({prompt:"select_account"});
+    await firebaseAuth.signInWithRedirect(provider);
+    return;
+   }catch(redirectError){
+    console.error("Falha no redirect Google:",redirectError);
+    toast(authErrorMessage(redirectError));
+   }
+  }else{
+   toast(authErrorMessage(e));
+  }
+  btn.disabled=false;
  }
 }
 async function performEmailLogin(emailId,passwordId,button){
