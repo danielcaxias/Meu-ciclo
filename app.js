@@ -97,13 +97,11 @@ function mergeCloudState(remote={},local={}){
 }
 async function queueCloudSave(snapshot=cloudState(),uid=currentUser?.uid){
  if(!uid||!window.firebase)return;
- cloudWriteQueue=cloudWriteQueue.catch(()=>{}).then(()=>firebase.firestore().runTransaction(async tx=>{
-  const ref=firebase.firestore().collection('users').doc(uid).collection('data').doc('main');
-  const snap=await tx.get(ref),remote=snap.exists?(snap.data()?.state||{}):{};
-  const merged=mergeCloudState(remote,snapshot);
-  tx.set(ref,{state:merged,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
-  return merged;
- }));
+ cloudWriteQueue=cloudWriteQueue.catch(()=>{}).then(async()=>{
+  if(currentUser?.uid!==uid)throw new Error('Conta alterada durante a sincronização.');
+  const saveState=firebase.functions('us-central1').httpsCallable('saveUserState');
+  await saveState({state:snapshot});
+ });
  try{await cloudWriteQueue}catch(e){
   console.error('Falha ao sincronizar:',e);
   toast('Dados salvos neste aparelho, mas a sincronização falhou. Verifique a internet.');
@@ -119,16 +117,12 @@ async function syncUserData(user,token=++accountSwitchToken){
  try{
   const loaded=await loadLocal(user.uid,false,token);
   if(!loaded||token!==accountSwitchToken||currentUser?.uid!==user.uid)return;
-  const ref=firebase.firestore().collection('users').doc(user.uid).collection('data').doc('main');
   const accountLocal=cloudState(),hasAccountLocal=localDataExists;
   const local=guestSnapshot?(hasAccountLocal?mergeCloudState(accountLocal,guestSnapshot):guestSnapshot):accountLocal;
-  const hasLocal=hasAccountLocal||!!guestSnapshot;
-  const merged=await firebase.firestore().runTransaction(async tx=>{
-   const snap=await tx.get(ref),remote=snap.exists?(snap.data()?.state||{}):{};
-   const result=snap.exists?(hasLocal?mergeCloudState(remote,local):mergeCloudState(remote,remote)):local;
-   tx.set(ref,{state:result,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
-   return result;
-  });
+  const saveState=firebase.functions('us-central1').httpsCallable('saveUserState');
+  const response=await saveState({state:local});
+  const merged=response.data?.state;
+  if(!merged||!Array.isArray(merged.blocks)||!Array.isArray(merged.sessions))throw new Error('Resposta inválida da sincronização.');
   if(token!==accountSwitchToken||currentUser?.uid!==user.uid)return;
   state=merged;state.goals={dailyMinutes:90,weeklyMinutes:540,dailyQuestions:30,...(state.goals||{})};
   await Promise.all(Object.entries(state).map(([k,v])=>dbSet(storageKey(k,user.uid),v)));
@@ -154,7 +148,10 @@ function authErrorMessage(error){
   "auth/invalid-credential":"E-mail ou senha incorretos.",
   "auth/too-many-requests":"Muitas tentativas. Aguarde um pouco e tente novamente.",
   "auth/network-request-failed":"Sem conexão. Verifique sua internet.",
-  "auth/invalid-recaptcha-action":"O Firebase rejeitou a ação do reCAPTCHA na autenticação. Verifique a configuração de proteção contra bots no Firebase Authentication."
+  "auth/invalid-recaptcha-action":"O Firebase rejeitou a ação do reCAPTCHA na autenticação. Verifique a configuração de proteção contra bots no Firebase Authentication.",
+  "functions/resource-exhausted":"O limite de capacidade foi atingido ou o histórico ultrapassou o tamanho seguro de sincronização.",
+  "functions/invalid-argument":"Os dados enviados não passaram pela validação de segurança.",
+  "functions/unavailable":"O serviço de sincronização ainda não está pronto."
  };
  return messages[error.code]||"Não foi possível autenticar. "+(error.message||"Tente novamente.");
 }
