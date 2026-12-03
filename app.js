@@ -120,7 +120,7 @@ async function syncUserData(user,token=++accountSwitchToken){
   const accountLocal=cloudState(),hasAccountLocal=localDataExists;
   const local=guestSnapshot?(hasAccountLocal?mergeCloudState(accountLocal,guestSnapshot):guestSnapshot):accountLocal;
   const saveState=firebase.app().functions('us-central1').httpsCallable('saveUserState');
-  const response=await saveState({state:local});
+  const response=await saveState({state:local,preferRemote:!hasAccountLocal&&!guestSnapshot});
   const merged=response.data?.state;
   if(!merged||!Array.isArray(merged.blocks)||!Array.isArray(merged.sessions))throw new Error('Resposta inválida da sincronização.');
   if(token!==accountSwitchToken||currentUser?.uid!==user.uid)return;
