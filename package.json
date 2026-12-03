@@ -1,8 +1,8 @@
 {
-  "name": "meu-ciclo",
+  "name": "yatimana",
   "version": "1.0.0",
   "private": true,
-  "description": "Aplicativo de gerenciamento de ciclo de estudos",
+  "description": "Yatimana — aplicativo de organização de estudos em ciclos",
   "scripts": {
     "build": "mkdir -p www && cp index.html styles.css app.js manifest.webmanifest icon.svg sw.js www/",
     "check": "node --check app.js",
