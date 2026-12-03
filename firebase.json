@@ -1,0 +1,13 @@
+{
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "runtime": "nodejs20",
+      "predeploy": ["npm --prefix \"$RESOURCE_DIR\" test"]
+    }
+  ],
+  "firestore": {
+    "rules": "firestore.rules"
+  }
+}
