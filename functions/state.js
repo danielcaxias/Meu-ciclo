@@ -15,6 +15,9 @@ function id(v, label="identificador") {
 function color(v, label) {
   assert(typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v), label + " inválida");
 }
+function exactKeys(value, keys, label) {
+  assert(isObject(value) && keys.every(k=>Object.hasOwn(value,k)) && Object.keys(value).every(k=>keys.includes(k)), label + " contém campos ausentes ou inesperados");
+}
 function validateState(s) {
   assert(isObject(s), "Estado inválido");
   const required = ["blocks","sessions","deletedSessionIds","deletedBlockIds","blocksOrderUpdatedAt","goalsUpdatedAt","position","activeTimer","theme","appName","goals"];
@@ -23,12 +26,12 @@ function validateState(s) {
   assert(s.blocks.length <= 500, "Quantidade de blocos excede o limite seguro");
   const seenBlocks = new Set();
   for (const b of s.blocks) {
-    assert(isObject(b), "Bloco inválido"); id(b.id); assert(!seenBlocks.has(b.id), "Bloco duplicado"); seenBlocks.add(b.id);
+    exactKeys(b,["id","name","color","duration","updatedAt"],"Bloco"); id(b.id); assert(!seenBlocks.has(b.id), "Bloco duplicado"); seenBlocks.add(b.id);
     str(b.name, 160, "Nome da matéria", false); color(b.color,"Cor do bloco"); num(b.duration,1,60,"Duração",true); num(b.updatedAt ?? 0,0,Number.MAX_SAFE_INTEGER,"Atualização do bloco");
   }
   const seenSessions = new Set();
   for (const x of s.sessions) {
-    assert(isObject(x), "Sessão inválida"); id(x.id); assert(!seenSessions.has(x.id), "Sessão duplicada"); seenSessions.add(x.id);
+    exactKeys(x,["id","updatedAt","subject","color","topic","seconds","questions","correct","notes","date"],"Sessão"); id(x.id); assert(!seenSessions.has(x.id), "Sessão duplicada"); seenSessions.add(x.id);
     num(x.updatedAt,0,Number.MAX_SAFE_INTEGER,"Atualização da sessão");
     str(x.subject,160,"Matéria da sessão",false); color(x.color,"Cor da sessão");
     str(x.topic,40000,"Assunto"); str(x.notes,80000,"Observações");
@@ -40,7 +43,7 @@ function validateState(s) {
   for (const key of ["deletedSessionIds","deletedBlockIds"]) {
     const seen = new Set();
     for (const t of s[key]) {
-      assert(isObject(t), "Registro de exclusão inválido"); id(t.id); assert(!seen.has(t.id), "Exclusão duplicada"); seen.add(t.id);
+      exactKeys(t,["id","deletedAt"],"Registro de exclusão"); id(t.id); assert(!seen.has(t.id), "Exclusão duplicada"); seen.add(t.id);
       num(t.deletedAt,0,Number.MAX_SAFE_INTEGER,"Data de exclusão");
     }
   }
@@ -55,8 +58,8 @@ function validateState(s) {
   num(s.goals.weeklyMinutes,1,10080,"Meta semanal",true);
   num(s.goals.dailyQuestions,1,1000,"Meta de questões",true);
   if (s.activeTimer !== null) {
-    const t=s.activeTimer; assert(isObject(t), "Cronômetro inválido");
-    assert(Object.keys(t).every(k => ["blockId","subject","color","startedAt","elapsed","questions","correct"].includes(k)), "Campo inesperado no cronômetro");
+    const t=s.activeTimer;
+    exactKeys(t,["blockId","subject","color","startedAt","elapsed","questions","correct"],"Cronômetro");
     if (t.blockId !== null) id(t.blockId,"ID do bloco do cronômetro");
     str(t.subject,160,"Matéria do cronômetro"); color(t.color,"Cor do cronômetro");
     if (t.startedAt !== null) num(t.startedAt,0,Number.MAX_SAFE_INTEGER,"Início do cronômetro");
