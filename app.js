@@ -11,6 +11,7 @@ const firebaseConfig={
 };
 let firebaseAuth=null, currentUser=null, cloudReady=false, localDataExists=false, cloudWriteQueue=Promise.resolve();
 let activeStorageKey='guest', accountSwitchToken=0, accountSwitching=true;
+let guestSessionActive=false, pendingGuestMigration=null;
 let db, state={blocks:[],sessions:[],deletedSessionIds:[],deletedBlockIds:[],blocksOrderUpdatedAt:0,goalsUpdatedAt:0,position:0,activeTimer:null,theme:'dark',appName:'Meu Ciclo',goals:{dailyMinutes:90,weeklyMinutes:540,dailyQuestions:30}};
 let editingBlock=null, editingSession=null, pendingResolve=null, timerInterval=null;
 const defaultBlocks=[
@@ -113,11 +114,15 @@ async function syncUserData(user,token=++accountSwitchToken){
  cloudReady=false;accountSwitching=true;
  const status=$('accountStatus');
  if(status)status.textContent="Conectado como "+(user.displayName||user.email||"conta Google")+" — carregando dados...";
+ const guestSnapshot=pendingGuestMigration||(guestSessionActive?cloudState():null);
+ if(guestSnapshot)pendingGuestMigration=guestSnapshot;
  try{
   const loaded=await loadLocal(user.uid,false,token);
   if(!loaded||token!==accountSwitchToken||currentUser?.uid!==user.uid)return;
   const ref=firebase.firestore().collection('users').doc(user.uid).collection('data').doc('main');
-  const local=cloudState(),hasLocal=localDataExists;
+  const accountLocal=cloudState(),hasAccountLocal=localDataExists;
+  const local=guestSnapshot?mergeCloudState(accountLocal,guestSnapshot):accountLocal;
+  const hasLocal=hasAccountLocal||!!guestSnapshot;
   const merged=await firebase.firestore().runTransaction(async tx=>{
    const snap=await tx.get(ref),remote=snap.exists?(snap.data()?.state||{}):{};
    const result=snap.exists?(hasLocal?mergeCloudState(remote,local):mergeCloudState(remote,remote)):local;
@@ -125,19 +130,17 @@ async function syncUserData(user,token=++accountSwitchToken){
    return result;
   });
   if(token!==accountSwitchToken||currentUser?.uid!==user.uid)return;
-  state=merged;
-  state.goals={dailyMinutes:90,weeklyMinutes:540,dailyQuestions:30,...(state.goals||{})};
+  state=merged;state.goals={dailyMinutes:90,weeklyMinutes:540,dailyQuestions:30,...(state.goals||{})};
   await Promise.all(Object.entries(state).map(([k,v])=>dbSet(storageKey(k,user.uid),v)));
-  localDataExists=true;accountSwitching=false;cloudReady=true;
-  applyTheme();renderAll();
+  localDataExists=true;accountSwitching=false;cloudReady=true;guestSessionActive=false;pendingGuestMigration=null;
+  applyTheme();renderAll();unlockApp();
   if(status)status.textContent='Conectado como '+(user.displayName||user.email||'conta Google')+' — sincronizado: '+state.sessions.length+' registro(s).';
   toast('Sincronização concluída: '+state.sessions.length+' registro(s) de estudo.');
  }catch(e){
   if(token!==accountSwitchToken||currentUser?.uid!==user.uid)return;
-  accountSwitching=false;cloudReady=false;
-  console.error('Erro na sincronização com a nuvem:',e);
+  accountSwitching=false;cloudReady=false;console.error('Erro na sincronização com a nuvem:',e);
   if(status)status.textContent='Conectado como '+(user.displayName||user.email||'conta Google')+' — falha na sincronização: '+(e.code||e.message||'erro desconhecido');
-  toast('Falha na sincronização. Os dados locais desta conta foram preservados; tente novamente com internet.');
+  unlockApp();toast('Falha na sincronização. Os dados locais desta conta foram preservados; tente novamente com internet.');
  }
 }
 
@@ -165,81 +168,96 @@ function renderAccount(){
   fields.classList.remove('hidden');logout.classList.add('hidden');if(sync)sync.classList.add('hidden');
  }
 }
-function setupFirebaseAuth(){
- if(!window.firebase){$('accountStatus').textContent="Firebase indisponível — modo local.";accountSwitching=false;loadLocal('guest',true).catch(console.error);return}
+function unlockApp(){
+ $('welcomeScreen')?.classList.add('hidden');
+ document.querySelector('.app-shell')?.classList.add('app-ready');
+}
+async function enterAsGuest(){
+ if(currentUser){toast('Você já está conectado a uma conta.');return}
+ const btn=$('guestStartBtn');if(btn)btn.disabled=true;
+ const token=++accountSwitchToken;accountSwitching=true;cloudReady=false;guestSessionActive=true;
  try{
-  if(!firebase.apps.length)firebase.initializeApp(firebaseConfig);
+  const loaded=await loadLocal('guest',true,token);
+  if(!loaded||token!==accountSwitchToken)return;
+  accountSwitching=false;renderAccount();unlockApp();
+ }catch(e){
+  accountSwitching=false;guestSessionActive=false;console.error('Falha ao abrir modo convidado:',e);
+  toast('Não foi possível carregar os dados locais.');
+ }finally{if(btn)btn.disabled=false}
+}
+async function performGoogleLogin(btn){
+ if(window.Capacitor?.isNativePlatform?.()){toast("O login Google no APK precisa da integração nativa, que faremos na próxima etapa.");return}
+ btn.disabled=true;
+ try{
+  await firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+  const provider=new firebase.auth.GoogleAuthProvider();provider.setCustomParameters({prompt:"select_account"});
+  await firebaseAuth.signInWithPopup(provider);toast("Login com Google realizado.");
+ }catch(e){
+  if(e.code==="auth/popup-blocked"){
+   try{const provider=new firebase.auth.GoogleAuthProvider();provider.setCustomParameters({prompt:"select_account"});await firebaseAuth.signInWithRedirect(provider)}
+   catch(redirectError){toast(authErrorMessage(redirectError));btn.disabled=false}
+  }else{toast(authErrorMessage(e));btn.disabled=false}
+ }
+}
+async function performEmailLogin(emailId,passwordId,button){
+ const email=$(emailId).value.trim(),password=$(passwordId).value;
+ if(!email||!password){toast("Informe e-mail e senha.");return}
+ button.disabled=true;
+ try{await firebaseAuth.signInWithEmailAndPassword(email,password);toast("Login realizado.")}
+ catch(e){toast(authErrorMessage(e))}
+ finally{button.disabled=false}
+}
+async function performEmailRegister(emailId,passwordId,button){
+ const email=$(emailId).value.trim(),password=$(passwordId).value;
+ if(!email||!password){toast("Informe e-mail e senha.");return}
+ if(password.length<6){toast("A senha precisa ter pelo menos 6 caracteres.");return}
+ button.disabled=true;
+ try{await firebaseAuth.createUserWithEmailAndPassword(email,password);toast("Conta criada com sucesso.")}
+ catch(e){toast(authErrorMessage(e))}
+ finally{button.disabled=false}
+}
+function setupFirebaseAuth(){
+ if(!window.firebase){
+  $('accountStatus').textContent="Firebase indisponível — modo local.";
+  $('welcomeStatus').textContent="A conexão com a conta está indisponível. Você ainda pode usar o modo convidado.";
+  accountSwitching=false;
+ }else{
   try{
-   firebase.appCheck().activate(
-    new firebase.appCheck.ReCaptchaEnterpriseProvider(RECAPTCHA_ENTERPRISE_SITE_KEY),
-    true
-   );
-   console.info("Firebase App Check inicializado; renovação automática ativada.");
-  }catch(appCheckError){
-   console.error("Não foi possível inicializar o Firebase App Check:",appCheckError);
-   toast("App Check não iniciou. A autenticação continua disponível; confira a configuração.");
-  }
-  firebaseAuth=firebase.auth();
-  firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(e=>toast(authErrorMessage(e)));
-  firebaseAuth.onAuthStateChanged(user=>{
-   const token=++accountSwitchToken;
-   currentUser=user;cloudReady=false;accountSwitching=true;
-   renderAccount();
-   if(user)syncUserData(user,token);
-   else{
-    loadLocal('guest',true,token).then(loaded=>{
-     if(!loaded||token!==accountSwitchToken||currentUser)return;
-     accountSwitching=false;renderAccount();
-    }).catch(e=>{accountSwitching=false;console.error('Falha ao carregar dados locais:',e)});
-   }
-  });
-  firebaseAuth.getRedirectResult().then(result=>{
-   if(result&&result.user)toast("Login com Google realizado.");
-  }).catch(e=>toast(authErrorMessage(e)));
-  $('googleLoginBtn').onclick=async()=>{
-   const btn=$('googleLoginBtn');
-   if(window.Capacitor?.isNativePlatform?.()){
-    toast("O login Google no APK precisa da integração nativa, que faremos na próxima etapa.");
-    return;
-   }
-   btn.disabled=true;
+   if(!firebase.apps.length)firebase.initializeApp(firebaseConfig);
    try{
-    await firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
-    const provider=new firebase.auth.GoogleAuthProvider();
-    provider.setCustomParameters({prompt:"select_account"});
-    await firebaseAuth.signInWithPopup(provider);
-    toast("Login com Google realizado.");
-   }catch(e){
-    if(e.code==="auth/popup-blocked"){
-     try{
-      const provider=new firebase.auth.GoogleAuthProvider();
-      provider.setCustomParameters({prompt:"select_account"});
-      await firebaseAuth.signInWithRedirect(provider);
-     }catch(redirectError){toast(authErrorMessage(redirectError));btn.disabled=false}
-    }else{
-     toast(authErrorMessage(e));
-     btn.disabled=false;
+    firebase.appCheck().activate(new firebase.appCheck.ReCaptchaEnterpriseProvider(RECAPTCHA_ENTERPRISE_SITE_KEY),true);
+    console.info("Firebase App Check inicializado; renovação automática ativada.");
+   }catch(appCheckError){console.error("Não foi possível inicializar o Firebase App Check:",appCheckError);toast("App Check não iniciou. A autenticação continua disponível; confira a configuração.")}
+   firebaseAuth=firebase.auth();
+   firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(e=>toast(authErrorMessage(e)));
+   firebaseAuth.onAuthStateChanged(user=>{
+    const token=++accountSwitchToken;currentUser=user;cloudReady=false;accountSwitching=true;renderAccount();
+    if(user)syncUserData(user,token);
+    else{
+     $('welcomeStatus').textContent='Entre na sua conta para sincronizar seus estudos ou continue como convidado.';
+     $('welcomeScreen')?.classList.remove('hidden');
     }
-   }
-  };
-  $('loginBtn').onclick=async()=>{
-   const email=$('authEmail').value.trim(),password=$('authPassword').value;
-   if(!email||!password){toast("Informe e-mail e senha.");return}
-   $('loginBtn').disabled=true;
-   try{await firebaseAuth.signInWithEmailAndPassword(email,password);toast("Login realizado.")}catch(e){toast(authErrorMessage(e))}
-   finally{$('loginBtn').disabled=false}
-  };
-  $('registerBtn').onclick=async()=>{
-   const email=$('authEmail').value.trim(),password=$('authPassword').value;
-   if(!email||!password){toast("Informe e-mail e senha.");return}
-   if(password.length<6){toast("A senha precisa ter pelo menos 6 caracteres.");return}
-   $('registerBtn').disabled=true;
-   try{await firebaseAuth.createUserWithEmailAndPassword(email,password);toast("Conta criada com sucesso.")}catch(e){toast(authErrorMessage(e))}
-   finally{$('registerBtn').disabled=false}
-  };
-  $('logoutBtn').onclick=async()=>{try{await firebaseAuth.signOut();toast("Você saiu da conta.")}catch(e){toast(authErrorMessage(e))}};
-  $('syncNowBtn').onclick=()=>{if(!currentUser){toast('Entre na sua conta primeiro.');return}syncUserData(currentUser)};
- }catch(e){$('accountStatus').textContent="Erro ao iniciar o Firebase. Verifique a configuração."}
+   });
+   firebaseAuth.getRedirectResult().then(result=>{if(result&&result.user)toast("Login com Google realizado.")}).catch(e=>toast(authErrorMessage(e)));
+  }catch(e){
+   $('accountStatus').textContent="Erro ao iniciar o Firebase. O modo convidado continua disponível.";
+   $('welcomeStatus').textContent="Não foi possível conectar à conta. Você pode continuar como convidado.";
+   console.error("Erro ao iniciar Firebase:",e);
+  }
+ }
+ $('guestStartBtn').onclick=enterAsGuest;
+ $('googleLoginBtn').onclick=()=>performGoogleLogin($('googleLoginBtn'));
+ $('welcomeGoogleLoginBtn').onclick=()=>performGoogleLogin($('welcomeGoogleLoginBtn'));
+ $('loginBtn').onclick=()=>performEmailLogin('authEmail','authPassword',$('loginBtn'));
+ $('registerBtn').onclick=()=>performEmailRegister('authEmail','authPassword',$('registerBtn'));
+ $('welcomeLoginBtn').onclick=()=>performEmailLogin('welcomeAuthEmail','welcomeAuthPassword',$('welcomeLoginBtn'));
+ $('welcomeRegisterBtn').onclick=()=>performEmailRegister('welcomeAuthEmail','welcomeAuthPassword',$('welcomeRegisterBtn'));
+ $('welcomeEmailToggleBtn').onclick=()=>{
+  const fields=$('welcomeEmailFields'),opening=fields.classList.contains('hidden');
+  fields.classList.toggle('hidden',!opening);$('welcomeEmailToggleBtn').textContent=opening?'Ocultar acesso por e-mail':'Entrar com e-mail';
+ };
+ $('logoutBtn').onclick=async()=>{try{await firebaseAuth.signOut();toast("Você saiu da conta.")}catch(e){toast(authErrorMessage(e))}};
+ $('syncNowBtn').onclick=()=>{if(!currentUser){toast('Entre na sua conta primeiro.');return}syncUserData(currentUser)};
 }
 
 function toast(msg){$('toast').textContent=msg;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),2400)}
