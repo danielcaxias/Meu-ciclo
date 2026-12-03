@@ -7,6 +7,25 @@
 <title>Meu Ciclo</title><link rel="stylesheet" href="styles.css">
 </head>
 <body>
+<section id="welcomeScreen" class="welcome-screen" aria-labelledby="welcomeTitle">
+ <div class="welcome-card">
+  <div class="welcome-mark" aria-hidden="true">◷</div>
+  <div class="eyebrow">SEU ESPAÇO DE APRENDIZAGEM</div>
+  <h1 id="welcomeTitle">Meu Ciclo</h1>
+  <p class="welcome-description">Organize seus estudos, acompanhe seu progresso e mantenha seu ritmo.</p>
+  <button id="guestStartBtn" class="primary welcome-primary" type="button">Entrar como convidado</button>
+  <p class="guest-note">Sem salvar na nuvem. Você pode entrar na sua conta depois.</p>
+  <div class="welcome-divider"><span>ou</span></div>
+  <button id="welcomeGoogleLoginBtn" class="secondary welcome-option" type="button">Continuar com Google</button>
+  <button id="welcomeEmailToggleBtn" class="secondary welcome-option" type="button">Entrar com e-mail</button>
+  <div id="welcomeEmailFields" class="welcome-email-fields hidden">
+   <label class="field-label">E-mail<input id="welcomeAuthEmail" type="email" autocomplete="email" placeholder="seuemail@exemplo.com"></label>
+   <label class="field-label">Senha<input id="welcomeAuthPassword" type="password" autocomplete="current-password" placeholder="Sua senha"></label>
+   <div class="button-row"><button id="welcomeLoginBtn" class="primary" type="button">Entrar</button><button id="welcomeRegisterBtn" class="secondary" type="button">Criar conta</button></div>
+  </div>
+  <p id="welcomeStatus" class="welcome-status" role="status">Escolha como deseja começar.</p>
+ </div>
+</section>
 <div class="app-shell">
 <header class="topbar"><div><div class="eyebrow">SEU ESPAÇO DE APRENDIZAGEM</div><h1>Meu Ciclo</h1></div><button id="themeBtn" class="icon-btn" aria-label="Alternar tema">☾</button></header>
 <main>
