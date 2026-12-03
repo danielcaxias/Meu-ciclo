@@ -5,13 +5,16 @@
   "description": "Aplicativo de gerenciamento de ciclo de estudos",
   "scripts": {
     "build": "mkdir -p www && cp index.html styles.css app.js manifest.webmanifest icon.svg sw.js www/",
-    "check": "node --check app.js"
+    "check": "node --check app.js",
+    "test": "node --test tests/*.test.cjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.0.0",
     "@capacitor/core": "^8.0.0"
   },
   "devDependencies": {
-    "@capacitor/cli": "^8.0.0"
+    "@capacitor/cli": "^8.0.0",
+    "@firebase/rules-unit-testing": "3.0.3",
+    "firebase": "10.14.1"
   }
 }
