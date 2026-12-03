@@ -114,10 +114,18 @@ function mergeCloudState(remote={}, local={}) {
   merged.position=Math.max(0,Math.min(Number(merged.position)||0,merged.blocks.length-1));
   return merged;
 }
-function validateAndMeasure(state) {
+function normalizeLegacyState(input) {
+  assert(isObject(input), "Estado inválido");
+  const state={...input};
+  if(Array.isArray(state.blocks)) state.blocks=state.blocks.map(b=>isObject(b)?{...b,updatedAt:Number.isFinite(Number(b.updatedAt))?Number(b.updatedAt):0}:b);
+  if(Array.isArray(state.sessions)) state.sessions=state.sessions.map(x=>isObject(x)?{...x,updatedAt:Number.isFinite(Number(x.updatedAt))?Number(x.updatedAt):(Number.isFinite(Date.parse(x.date))?Date.parse(x.date):0)}:x);
+  return state;
+}
+function validateAndMeasure(input) {
+  const state=normalizeLegacyState(input);
   validateState(state);
   const bytes=estimateBytes({state,updatedAt:{__type:"timestamp"}});
   assert(bytes <= MAX_DOCUMENT_BYTES, "Histórico muito grande para sincronizar com segurança. Exporte um backup; seus dados locais foram preservados.");
   return bytes;
 }
-module.exports={MAX_DOCUMENT_BYTES,validateState,estimateBytes,mergeCloudState,validateAndMeasure};
+module.exports={MAX_DOCUMENT_BYTES,validateState,normalizeLegacyState,estimateBytes,mergeCloudState,validateAndMeasure};
