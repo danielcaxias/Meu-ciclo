@@ -1,0 +1,19 @@
+name: Free branch checks
+on:
+  push:
+    branches: [security/limite-100-validacao-dados]
+  pull_request:
+    branches: [main]
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --check app.js
+      - run: '! grep -q "httpsCallable\|firebase-functions" app.js index.html'
+      - run: npm install --no-audit --no-fund
+      - run: npx --yes firebase-tools@13.35.1 emulators:exec --only firestore "npm test"
+      - run: git diff --check

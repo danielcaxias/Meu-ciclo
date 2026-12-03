@@ -49,7 +49,7 @@ async function loadLocal(owner,allowLegacy=false,token=null){
  if(!Array.isArray(loaded.deletedSessionIds))loaded.deletedSessionIds=[];
  if(!Array.isArray(loaded.deletedBlockIds))loaded.deletedBlockIds=[];
  if(!loaded.blocks.length&&!(loaded.deletedBlockIds||[]).length)loaded.blocks=defaultBlocks.map(b=>({...b}));
- loaded.position=Math.max(0,Math.min(Number(loaded.position)||0,loaded.blocks.length-1));
+ loaded.position=Math.floor(Math.max(0,Math.min(Number(loaded.position)||0,loaded.blocks.length-1)));
  if(token!==null&&token!==accountSwitchToken)return false;
  activeStorageKey=owner;state=loaded;localDataExists=hasData;
  applyTheme();renderAll();return true;
@@ -92,15 +92,41 @@ function mergeCloudState(remote={},local={}){
  merged.goalsUpdatedAt=Math.max(localGoalTime,remoteGoalTime);
  if(!merged.blocks.length&&!(merged.deletedBlockIds||[]).length)merged.blocks=defaultBlocks;
  if(!Array.isArray(merged.sessions))merged.sessions=[];
- merged.position=Math.max(0,Math.min(Number(merged.position)||0,merged.blocks.length-1));
+ merged.position=Math.floor(Math.max(0,Math.min(Number(merged.position)||0,merged.blocks.length-1)));
  return merged;
 }
+function validateCloudPayload(payload){
+ if(!payload||typeof payload!=='object'||Array.isArray(payload))throw new Error('Estado de sincronização inválido.');
+ for(const key of ['blocks','sessions','deletedSessionIds','deletedBlockIds'])if(!Array.isArray(payload[key]))throw new Error('Lista inválida: '+key);
+ if(payload.blocks.length>500)throw new Error('O ciclo ultrapassou o limite seguro de 500 blocos.');
+ if(payload.sessions.length>5000)throw new Error('O histórico ultrapassou 5.000 sessões. Exporte um backup antes de continuar.');
+ if(payload.deletedSessionIds.length>5000||payload.deletedBlockIds.length>5000)throw new Error('A lista de exclusões ultrapassou o limite seguro. Seus dados não foram apagados; faça um backup e solicite uma revisão.');
+ const bytes=v=>new TextEncoder().encode(String(v??'')).length;
+ const checkId=(v,label)=>{if(typeof v!=='string'||!v.length||bytes(v)>128)throw new Error(label+' inválido.');};
+ const checkColor=v=>typeof v==='string'&&/^#[0-9a-fA-F]{6}$/.test(v);
+ if(!Number.isInteger(payload.position)||payload.position<0||payload.position>Math.max(0,payload.blocks.length-1))throw new Error('Posição do ciclo inválida.');
+ if(!Number.isFinite(payload.blocksOrderUpdatedAt)||!Number.isFinite(payload.goalsUpdatedAt))throw new Error('Data de atualização inválida.');
+ if(!['dark','light'].includes(payload.theme))throw new Error('Tema inválido.');
+ if(typeof payload.appName!=='string'||bytes(payload.appName)>30)throw new Error('Nome do aplicativo inválido.');
+ const g=payload.goals;
+ if(!g||typeof g!=='object'||!Number.isInteger(g.dailyMinutes)||g.dailyMinutes<1||g.dailyMinutes>1440||!Number.isInteger(g.weeklyMinutes)||g.weeklyMinutes<1||g.weeklyMinutes>10080||!Number.isInteger(g.dailyQuestions)||g.dailyQuestions<1||g.dailyQuestions>1000)throw new Error('Metas de estudo inválidas.');
+ for(const b of payload.blocks){if(!b||typeof b!=='object'||Array.isArray(b))throw new Error('Bloco inválido.');checkId(b.id,'ID do bloco');if(typeof b.name!=='string'||bytes(b.name)>160)throw new Error('Nome de matéria excede 160 bytes.');if(!checkColor(b.color))throw new Error('Cor de bloco inválida.');if(!Number.isInteger(Number(b.duration))||Number(b.duration)<1||Number(b.duration)>60)throw new Error('Duração de bloco inválida.');if(b.updatedAt!==undefined&&!Number.isFinite(Number(b.updatedAt)))throw new Error('Data de atualização do bloco inválida.');}
+ for(const x of payload.sessions){if(!x||typeof x!=='object'||Array.isArray(x))throw new Error('Registro de estudo inválido.');checkId(x.id,'ID da sessão');if(typeof x.subject!=='string'||bytes(x.subject)>160)throw new Error('Matéria da sessão inválida.');if(x.color!==undefined&&!checkColor(x.color))throw new Error('Cor da sessão inválida.');for(const [key,max,label] of [['topic',10000,'Assunto'],['notes',20000,'Observações'],['date',80,'Data']])if(x[key]!==undefined&&(typeof x[key]!=='string'||bytes(x[key])>max))throw new Error(label+' excede o limite permitido.');if(!Number.isInteger(Number(x.seconds))||Number(x.seconds)<0||Number(x.seconds)>86400)throw new Error('Duração de sessão inválida.');if(!Number.isInteger(Number(x.questions))||Number(x.questions)<0||Number(x.questions)>1000||!Number.isInteger(Number(x.correct))||Number(x.correct)<0||Number(x.correct)>Number(x.questions))throw new Error('Questões/acertos inválidos.');if(x.updatedAt!==undefined&&!Number.isFinite(Number(x.updatedAt)))throw new Error('Data de atualização da sessão inválida.');}
+ for(const key of ['deletedSessionIds','deletedBlockIds'])for(const item of payload[key]){if(!item||typeof item!=='object'||Array.isArray(item))throw new Error('Registro de exclusão inválido.');checkId(item.id,'ID excluído');if(!Number.isFinite(Number(item.deletedAt))||Number(item.deletedAt)<0)throw new Error('Data de exclusão inválida.');}
+ if(payload.activeTimer!==null){const t=payload.activeTimer;if(!t||typeof t!=='object'||Array.isArray(t))throw new Error('Cronômetro inválido.');if(t.blockId!==null)checkId(t.blockId,'ID do bloco do cronômetro');if(typeof t.subject!=='string'||bytes(t.subject)>160||!checkColor(t.color))throw new Error('Dados do cronômetro inválidos.');if(t.startedAt!==null&&!Number.isFinite(Number(t.startedAt)))throw new Error('Início do cronômetro inválido.');if(!Number.isInteger(Number(t.elapsed))||Number(t.elapsed)<0||!Number.isInteger(Number(t.questions))||Number(t.questions)<0||Number(t.questions)>1000||!Number.isInteger(Number(t.correct))||Number(t.correct)<0||Number(t.correct)>Number(t.questions))throw new Error('Contadores do cronômetro inválidos.');}
+ const encoded=new TextEncoder().encode(JSON.stringify({state:payload,updatedAt:{seconds:0,nanoseconds:0}})).length;
+ if(encoded>850*1024)throw new Error('O histórico está próximo do limite de armazenamento do Firestore. Exporte um backup; os dados locais foram preservados e nada foi apagado.');
+ return true;
+}
+
 async function queueCloudSave(snapshot=cloudState(),uid=currentUser?.uid){
  if(!uid||!window.firebase)return;
+ validateCloudPayload(snapshot);
  cloudWriteQueue=cloudWriteQueue.catch(()=>{}).then(()=>firebase.firestore().runTransaction(async tx=>{
   const ref=firebase.firestore().collection('users').doc(uid).collection('data').doc('main');
   const snap=await tx.get(ref),remote=snap.exists?(snap.data()?.state||{}):{};
   const merged=mergeCloudState(remote,snapshot);
+  validateCloudPayload(merged);
   tx.set(ref,{state:merged,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
   return merged;
  }));
@@ -126,6 +152,7 @@ async function syncUserData(user,token=++accountSwitchToken){
   const merged=await firebase.firestore().runTransaction(async tx=>{
    const snap=await tx.get(ref),remote=snap.exists?(snap.data()?.state||{}):{};
    const result=snap.exists?(hasLocal?mergeCloudState(remote,local):mergeCloudState(remote,remote)):local;
+   validateCloudPayload(result);
    tx.set(ref,{state:result,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
    return result;
   });

@@ -24,9 +24,13 @@ service cloud.firestore {
             'activeTimer', 'theme', 'appName', 'goals'
           ])
           && request.resource.data.state.blocks is list
+          && request.resource.data.state.blocks.size() <= 500
           && request.resource.data.state.sessions is list
+          && request.resource.data.state.sessions.size() <= 5000
           && request.resource.data.state.deletedSessionIds is list
+          && request.resource.data.state.deletedSessionIds.size() <= 5000
           && request.resource.data.state.deletedBlockIds is list
+          && request.resource.data.state.deletedBlockIds.size() <= 5000
           && request.resource.data.state.blocksOrderUpdatedAt is number
           && request.resource.data.state.goalsUpdatedAt is number
           && request.resource.data.state.position is int
