@@ -26,7 +26,7 @@ exports.saveUserState = functions.region("us-central1").https.onCall(async (data
       tx.set(ref,{state:merged,updatedAt:admin.firestore.FieldValue.serverTimestamp()});
       return merged;
     });
-    return {ok:true,sessionCount:result.sessions.length,blockCount:result.blocks.length};
+    return {ok:true,state:result,sessionCount:result.sessions.length,blockCount:result.blocks.length};
   } catch(e) {
     if(e instanceof functions.https.HttpsError) throw e;
     if(/Histórico muito grande/.test(e.message||"")) throw new functions.https.HttpsError("resource-exhausted",e.message);
