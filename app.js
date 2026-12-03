@@ -134,7 +134,7 @@ async function syncUserData(user,token=++accountSwitchToken){
   if(token!==accountSwitchToken||currentUser?.uid!==user.uid)return;
   accountSwitching=false;cloudReady=false;console.error('Erro na sincronização com a nuvem:',e);
   if(status)status.textContent='Conectado como '+(user.displayName||user.email||'conta Google')+' — falha na sincronização: '+(e.code||e.message||'erro desconhecido');
-  unlockApp();toast('Falha na sincronização. Os dados locais desta conta foram preservados; tente novamente com internet.');
+  unlockApp();toast(e.code?.startsWith('functions/')?(e.message||'A sincronização foi recusada pela validação do servidor.'):'Falha na sincronização. Os dados locais desta conta foram preservados; tente novamente com internet.');
  }
 }
 
@@ -153,6 +153,7 @@ function authErrorMessage(error){
   "functions/invalid-argument":"Os dados enviados não passaram pela validação de segurança.",
   "functions/unavailable":"O serviço de sincronização ainda não está pronto."
  };
+ if(error.code==="auth/internal-error"&&(error.message||"").includes("100 contas"))return "O aplicativo atingiu o limite de 100 contas. Uma vaga será liberada após a exclusão efetiva de uma conta.";
  return messages[error.code]||"Não foi possível autenticar. "+(error.message||"Tente novamente.");
 }
 function renderAccount(){
