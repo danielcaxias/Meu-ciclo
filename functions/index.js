@@ -1,7 +1,7 @@
 const functions = require("firebase-functions");
 const v1 = require("firebase-functions/v1");
 const admin = require("firebase-admin");
-const {validateAndMeasure,mergeCloudState} = require("./state");
+const {validateAndMeasure,normalizeLegacyState,mergeCloudState} = require("./state");
 
 admin.initializeApp();
 const db=admin.firestore();
@@ -13,8 +13,8 @@ const RESERVATIONS=db.collection("system/accountCapacity/reservations");
 exports.saveUserState = functions.region("us-central1").https.onCall(async (data, context) => {
   if (!context.auth) throw new functions.https.HttpsError("unauthenticated","Entre na sua conta para sincronizar.");
   const uid=context.auth.uid;
-  const incoming=data && data.state;
-  try { validateAndMeasure(incoming); }
+  let incoming;
+  try { incoming=normalizeLegacyState(data && data.state); validateAndMeasure(incoming); }
   catch(e) { throw new functions.https.HttpsError("invalid-argument",e.message); }
   const ref=db.doc("users/"+uid+"/data/main");
   try {
