@@ -379,11 +379,11 @@ function normalizeBackupState(raw){
 $('importFile').onchange=async e=>{
  const file=e.target.files[0];if(!file)return;
  try{
-  if(file.size>20*1024*1024)throw Error('Backup maior que 4 MB.');
+  if(file.size>20*1024*1024)throw Error('Backup maior que 20 MB.');
   const data=JSON.parse(await file.text()),incoming=normalizeBackupState(data.state||data);
   if(!await confirm('Importar substituirá os dados atuais deste dispositivo. Deseja continuar?'))return;
   state=incoming;await save();renderAll();toast('Backup importado com sucesso');
- }catch(err){console.error('Falha ao importar backup:',err);toast(err.message==='Backup maior que 4 MB.'?err.message:'Backup inválido ou incompatível. Seus dados atuais foram preservados.')}
+ }catch(err){console.error('Falha ao importar backup:',err);toast(err.message==='Backup maior que 20 MB.'?err.message:'Backup inválido ou incompatível. Seus dados atuais foram preservados.')}
  finally{e.target.value=''}
 };
 $('csvBtn').onclick=()=>{const rows=[['Data','Matéria','Assunto','Tempo (segundos)','Questões','Acertos','Observações'],...state.sessions.map(s=>[s.date,s.subject,s.topic,s.seconds,s.questions,s.correct,s.notes])];const csv=rows.map(r=>r.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(';')).join('\n');download(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}),`meu-ciclo-sessoes-${dateKey(new Date())}.csv`)};
