@@ -103,3 +103,42 @@ input,select,textarea{min-height:43px}
 .character-copy span{font-size:11px;line-height:1.4;color:var(--muted)}
 .character-card img{align-self:flex-end;width:88px;height:112px;flex:none;object-fit:contain;object-position:center bottom;margin:-8px 0 -10px}
 @media(max-width:380px){.brand-icon{width:38px;height:38px}.character-card{min-height:96px;padding-left:14px}.character-card img{width:78px;height:104px}}
+
+
+/* Correção de contenção mobile da personagem */
+html,body{max-width:100%;overflow-x:hidden}
+#view-home,.app-shell,main{min-width:0;max-width:100%}
+#view-home .character-card{
+ box-sizing:border-box!important;
+ display:flex!important;
+ width:100%!important;
+ max-width:100%!important;
+ min-width:0!important;
+ min-height:104px!important;
+ overflow:hidden!important;
+ position:relative!important;
+}
+#view-home .character-card .character-copy{
+ flex:1 1 auto!important;
+ min-width:0!important;
+ max-width:calc(100% - 92px)!important;
+ overflow-wrap:anywhere!important;
+}
+#view-home .character-card>img{
+ display:block!important;
+ position:relative!important;
+ flex:0 0 76px!important;
+ width:76px!important;
+ min-width:76px!important;
+ max-width:76px!important;
+ height:96px!important;
+ max-height:96px!important;
+ object-fit:contain!important;
+ object-position:center bottom!important;
+ margin:0!important;
+}
+@media(max-width:480px){
+ #view-home .character-card{min-height:94px!important;padding:10px 12px!important;gap:8px!important}
+ #view-home .character-card .character-copy{max-width:calc(100% - 78px)!important}
+ #view-home .character-card>img{flex-basis:68px!important;width:68px!important;min-width:68px!important;max-width:68px!important;height:86px!important;max-height:86px!important}
+}
