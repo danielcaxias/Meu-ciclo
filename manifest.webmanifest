@@ -10,16 +10,22 @@
   "lang": "pt-BR",
   "icons": [
     {
-      "src": "assets/file_00000000a0e4820e80b5a3ae01b5f27d.png",
-      "sizes": "any",
+      "src": "assets/icon-girl-192.png",
+      "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "assets/icon-girl-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
       "purpose": "any"
+    },
+    {
+      "src": "assets/icon-girl-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
