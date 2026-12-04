@@ -4,7 +4,7 @@
   "private": true,
   "description": "Yatimana — aplicativo de organização de estudos em ciclos",
   "scripts": {
-    "build": "mkdir -p www && cp index.html styles.css app.js manifest.webmanifest icon.svg sw.js www/",
+    "build": "mkdir -p www && cp index.html styles.css app.js manifest.webmanifest icon.svg sw.js www/ && mkdir -p www/assets && cp assets/logo.jpg assets/mascote.webp www/assets/",
     "check": "node --check app.js",
     "test": "node --test tests/*.test.cjs"
   },
