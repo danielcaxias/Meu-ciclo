@@ -1,5 +1,5 @@
-const CACHE='meu-ciclo-v22';
-const FILES=['./','./index.html','./styles.css','./app.js','./manifest.webmanifest','./icon.svg','./assets/logo.jpg','./assets/mascote.webp'];
+const CACHE='meu-ciclo-v23';
+const FILES=['./','./index.html','./styles.css','./app.js','./manifest.webmanifest','./icon.svg','./assets/file_00000000a0e4820e80b5a3ae01b5f27d.png','./assets/Picsart_26-12-03_21-11-27-462.png'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{const cache=await caches.open(CACHE);await cache.addAll(FILES);await self.skipWaiting()})()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{const keys=await caches.keys();await Promise.all(keys.filter(key=>key.startsWith('meu-ciclo-')&&key!==CACHE).map(key=>caches.delete(key)));await self.clients.claim()})()));
 self.addEventListener('fetch',event=>{
