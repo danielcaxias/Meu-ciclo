@@ -11,6 +11,7 @@ on:
       - 'app.js'
       - 'manifest.webmanifest'
       - 'icon.svg'
+      - 'assets/**'
       - 'sw.js'
       - 'package.json'
       - 'capacitor.config.json'
