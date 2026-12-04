@@ -11,7 +11,14 @@
   "icons": [
     {
       "src": "assets/file_00000000a0e4820e80b5a3ae01b5f27d.png",
+      "sizes": "any",
       "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
       "purpose": "any"
     }
   ]
