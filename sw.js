@@ -1,4 +1,4 @@
-const CACHE='yatimana-v24';
+const CACHE='yatimana-v25';
 const CORE_FILES=['./','./index.html','./styles.css','./app.js','./manifest.webmanifest','./icon.svg'];
 const IMAGE_FILES=['./assets/file_00000000a0e4820e80b5a3ae01b5f27d.png','./assets/Picsart_26-12-03_21-11-27-462.png'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{
